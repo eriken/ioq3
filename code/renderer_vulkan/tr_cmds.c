@@ -510,7 +510,7 @@ void R_IssueRenderCommands( qboolean runPerformanceCounters )
                 backEnd.Color2D[2] = cmd->color[2] * 255;
                 backEnd.Color2D[3] = cmd->color[3] * 255;
 
-                data += PAD( sizeof(setColorCommand_t), 16 );
+                data = (const byte *)data + PAD( sizeof(setColorCommand_t), 16 );
             } break;
 
             case RC_STRETCH_PIC:
@@ -519,7 +519,7 @@ void R_IssueRenderCommands( qboolean runPerformanceCounters )
 
                 RB_StretchPic( cmd );
 
-                data += PAD( sizeof(stretchPicCommand_t), 16 );
+                data = (const byte *)data + PAD( sizeof(stretchPicCommand_t), 16 );
             } break;
 
             case RC_DRAW_SURFS:
@@ -537,7 +537,7 @@ void R_IssueRenderCommands( qboolean runPerformanceCounters )
 
                 RB_RenderDrawSurfList( cmd->drawSurfs, cmd->numDrawSurfs );
                 
-                data += PAD( sizeof(drawSurfsCommand_t), 16 );
+                data = (const byte *)data + PAD( sizeof(drawSurfsCommand_t), 16 );
             } break;
 
             case RC_DRAW_BUFFER:
@@ -549,7 +549,7 @@ void R_IssueRenderCommands( qboolean runPerformanceCounters )
                 // VULKAN
                 vk_begin_frame();
 
-                data += PAD( sizeof(drawBufferCommand_t), 16 );
+                data = (const byte *)data + PAD( sizeof(drawBufferCommand_t), 16 );
 
                 // begin_frame_called = qtrue;
             } break;
@@ -568,7 +568,7 @@ void R_IssueRenderCommands( qboolean runPerformanceCounters )
                 // VULKAN
                 vk_end_frame();
 
-                data += PAD( sizeof(swapBuffersCommand_t), 16 );
+                data = (const byte *)data + PAD( sizeof(swapBuffersCommand_t), 16 );
             } break;
 
             case RC_SCREENSHOT:
@@ -577,7 +577,7 @@ void R_IssueRenderCommands( qboolean runPerformanceCounters )
 
                 RB_TakeScreenshot( cmd->width, cmd->height, cmd->fileName, cmd->jpeg);
 
-                data += PAD( sizeof(screenshotCommand_t), 16 );
+                data = (const byte *)data + PAD( sizeof(screenshotCommand_t), 16 );
             } break;
 
 
@@ -587,7 +587,7 @@ void R_IssueRenderCommands( qboolean runPerformanceCounters )
 
                 RB_TakeVideoFrameCmd( cmd );
 
-                data += PAD( sizeof(videoFrameCommand_t), 16 );
+                data = (const byte *)data + PAD( sizeof(videoFrameCommand_t), 16 );
             } break;
 
             case RC_END_OF_LIST:
