@@ -38,7 +38,6 @@ SYSTEM CONFIGURATION MENU
 #define ID_GRAPHICS			10
 #define ID_DISPLAY			11
 #define ID_SOUND			12
-#define ID_NETWORK			13
 #define ID_BACK				14
 
 #define VERTICAL_SPACING	34
@@ -53,7 +52,6 @@ typedef struct {
 	menutext_s		graphics;
 	menutext_s		display;
 	menutext_s		sound;
-	menutext_s		network;
 	menubitmap_s	back;
 } optionsmenu_t;
 
@@ -81,10 +79,6 @@ static void Options_Event( void* ptr, int event ) {
 
 	case ID_SOUND:
 		UI_SoundOptionsMenu();
-		break;
-
-	case ID_NETWORK:
-		UI_NetworkOptionsMenu();
 		break;
 
 	case ID_BACK:
@@ -152,7 +146,7 @@ void Options_MenuInit( void ) {
 	s_options.framer.width  	   = 256;
 	s_options.framer.height  	   = 334;
 
-	y = 168;
+	y = 168 + VERTICAL_SPACING / 2;
 	s_options.graphics.generic.type		= MTYPE_PTEXT;
 	s_options.graphics.generic.flags	= QMF_CENTER_JUSTIFY|QMF_PULSEIFFOCUS;
 	s_options.graphics.generic.callback	= Options_Event;
@@ -185,16 +179,6 @@ void Options_MenuInit( void ) {
 	s_options.sound.color				= color_red;
 	s_options.sound.style				= UI_CENTER;
 
-	y += VERTICAL_SPACING;
-	s_options.network.generic.type		= MTYPE_PTEXT;
-	s_options.network.generic.flags		= QMF_CENTER_JUSTIFY|QMF_PULSEIFFOCUS;
-	s_options.network.generic.callback	= Options_Event;
-	s_options.network.generic.id		= ID_NETWORK;
-	s_options.network.generic.x			= 320;
-	s_options.network.generic.y			= y;
-	s_options.network.string			= "NETWORK";
-	s_options.network.color				= color_red;
-	s_options.network.style				= UI_CENTER;
 
 	s_options.back.generic.type	    = MTYPE_BITMAP;
 	s_options.back.generic.name     = ART_BACK0;
@@ -213,7 +197,6 @@ void Options_MenuInit( void ) {
 	Menu_AddItem( &s_options.menu, ( void * ) &s_options.graphics );
 	Menu_AddItem( &s_options.menu, ( void * ) &s_options.display );
 	Menu_AddItem( &s_options.menu, ( void * ) &s_options.sound );
-	Menu_AddItem( &s_options.menu, ( void * ) &s_options.network );
 	Menu_AddItem( &s_options.menu, ( void * ) &s_options.back );
 }
 

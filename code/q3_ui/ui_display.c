@@ -39,7 +39,6 @@ DISPLAY OPTIONS MENU
 #define ID_GRAPHICS			10
 #define ID_DISPLAY			11
 #define ID_SOUND			12
-#define ID_NETWORK			13
 #define ID_BRIGHTNESS		14
 #define ID_SCREENSIZE		15
 #define ID_BACK				16
@@ -55,7 +54,6 @@ typedef struct {
 	menutext_s		graphics;
 	menutext_s		display;
 	menutext_s		sound;
-	menutext_s		network;
 
 	menuslider_s	brightness;
 	menuslider_s	screensize;
@@ -88,11 +86,6 @@ static void UI_DisplayOptionsMenu_Event( void* ptr, int event ) {
 	case ID_SOUND:
 		UI_PopMenu();
 		UI_SoundOptionsMenu();
-		break;
-
-	case ID_NETWORK:
-		UI_PopMenu();
-		UI_NetworkOptionsMenu();
 		break;
 
 	case ID_BRIGHTNESS:
@@ -153,7 +146,7 @@ static void UI_DisplayOptionsMenu_Init( void ) {
 	displayOptionsInfo.graphics.generic.id			= ID_GRAPHICS;
 	displayOptionsInfo.graphics.generic.callback	= UI_DisplayOptionsMenu_Event;
 	displayOptionsInfo.graphics.generic.x			= 216;
-	displayOptionsInfo.graphics.generic.y			= 240 - 2 * PROP_HEIGHT;
+	displayOptionsInfo.graphics.generic.y			= 240 - 3 * PROP_HEIGHT / 2;
 	displayOptionsInfo.graphics.string				= "GRAPHICS";
 	displayOptionsInfo.graphics.style				= UI_RIGHT;
 	displayOptionsInfo.graphics.color				= color_red;
@@ -163,7 +156,7 @@ static void UI_DisplayOptionsMenu_Init( void ) {
 	displayOptionsInfo.display.generic.id			= ID_DISPLAY;
 	displayOptionsInfo.display.generic.callback		= UI_DisplayOptionsMenu_Event;
 	displayOptionsInfo.display.generic.x			= 216;
-	displayOptionsInfo.display.generic.y			= 240 - PROP_HEIGHT;
+	displayOptionsInfo.display.generic.y			= 240 - PROP_HEIGHT / 2;
 	displayOptionsInfo.display.string				= "DISPLAY";
 	displayOptionsInfo.display.style				= UI_RIGHT;
 	displayOptionsInfo.display.color				= color_red;
@@ -173,20 +166,11 @@ static void UI_DisplayOptionsMenu_Init( void ) {
 	displayOptionsInfo.sound.generic.id				= ID_SOUND;
 	displayOptionsInfo.sound.generic.callback		= UI_DisplayOptionsMenu_Event;
 	displayOptionsInfo.sound.generic.x				= 216;
-	displayOptionsInfo.sound.generic.y				= 240;
+	displayOptionsInfo.sound.generic.y				= 240 + PROP_HEIGHT / 2;
 	displayOptionsInfo.sound.string					= "SOUND";
 	displayOptionsInfo.sound.style					= UI_RIGHT;
 	displayOptionsInfo.sound.color					= color_red;
 
-	displayOptionsInfo.network.generic.type			= MTYPE_PTEXT;
-	displayOptionsInfo.network.generic.flags		= QMF_RIGHT_JUSTIFY|QMF_PULSEIFFOCUS;
-	displayOptionsInfo.network.generic.id			= ID_NETWORK;
-	displayOptionsInfo.network.generic.callback		= UI_DisplayOptionsMenu_Event;
-	displayOptionsInfo.network.generic.x			= 216;
-	displayOptionsInfo.network.generic.y			= 240 + PROP_HEIGHT;
-	displayOptionsInfo.network.string				= "NETWORK";
-	displayOptionsInfo.network.style				= UI_RIGHT;
-	displayOptionsInfo.network.color				= color_red;
 
 	y = 240 - 1 * (BIGCHAR_HEIGHT+2);
 	displayOptionsInfo.brightness.generic.type		= MTYPE_SLIDER;
@@ -230,7 +214,6 @@ static void UI_DisplayOptionsMenu_Init( void ) {
 	Menu_AddItem( &displayOptionsInfo.menu, ( void * ) &displayOptionsInfo.graphics );
 	Menu_AddItem( &displayOptionsInfo.menu, ( void * ) &displayOptionsInfo.display );
 	Menu_AddItem( &displayOptionsInfo.menu, ( void * ) &displayOptionsInfo.sound );
-	Menu_AddItem( &displayOptionsInfo.menu, ( void * ) &displayOptionsInfo.network );
 	Menu_AddItem( &displayOptionsInfo.menu, ( void * ) &displayOptionsInfo.brightness );
 	Menu_AddItem( &displayOptionsInfo.menu, ( void * ) &displayOptionsInfo.screensize );
 	Menu_AddItem( &displayOptionsInfo.menu, ( void * ) &displayOptionsInfo.back );

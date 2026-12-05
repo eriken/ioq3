@@ -978,7 +978,6 @@ void UI_Cache_f( void ) {
 	GraphicsOptions_Cache();
 	UI_DisplayOptionsMenu_Cache();
 	UI_SoundOptionsMenu_Cache();
-	UI_NetworkOptionsMenu_Cache();
 	UI_SPLevelMenu_Cache();
 	UI_SPSkillMenu_Cache();
 	UI_SPPostgameMenu_Cache();

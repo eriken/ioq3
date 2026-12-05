@@ -733,12 +733,6 @@ void UI_SoundOptionsMenu_Cache( void );
 void UI_SoundOptionsMenu( void );
 
 //
-// ui_network.c
-//
-void UI_NetworkOptionsMenu_Cache( void );
-void UI_NetworkOptionsMenu( void );
-
-//
 // ui_gameinfo.c
 //
 typedef enum {
