@@ -2644,7 +2644,13 @@ qboolean S_AL_Init( soundInterface_t *si )
 	// !!! FIXME: some of these alcCaptureOpenDevice() values should be cvars.
 	// !!! FIXME: add support for capture device enumeration.
 	// !!! FIXME: add some better error reporting.
+#ifdef __APPLE__
+	// Opening a capture device triggers the macOS microphone permission
+	// prompt at startup, so only do it when voice chat is wanted.
+	s_alCapture = Cvar_Get( "s_alCapture", "0", CVAR_ARCHIVE | CVAR_LATCH );
+#else
 	s_alCapture = Cvar_Get( "s_alCapture", "1", CVAR_ARCHIVE | CVAR_LATCH );
+#endif
 	if (!s_alCapture->integer)
 	{
 		Com_Printf("OpenAL capture support disabled by user ('+set s_alCapture 1' to enable)\n");

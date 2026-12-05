@@ -41,10 +41,12 @@ cl_voip: set to "1" (the default) to enable client-side VoIP support. Set to "0"
       to disable. Without this, you will neither be able to transmit voice nor
       hear other people.
 
-s_alCapture: set to "1" (the default) to have the audio layer open an OpenAL
-             capture device. Without this set on sound startup, you'll never
-             get bits from the microphone. This means you won't transmit, but
-             you can still hear other people.
+s_alCapture: set to "1" (the default, except on macOS) to have the audio
+             layer open an OpenAL capture device. Without this set on sound
+             startup, you'll never get bits from the microphone. This means
+             you won't transmit, but you can still hear other people. On macOS
+             it defaults to "0", because opening the microphone asks for
+             permission; set it to "1" and run snd_restart to use voice chat.
 
 cl_voipSendTarget: a string: "all" to broadcast to everyone, "none" to send
                    to no one, "attacker" to send to the last person that hit
