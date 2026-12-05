@@ -313,7 +313,7 @@ static keyNum_t IN_TranslateSDLToQ3Key( const SDL_KeyboardEvent *keyEvent, qbool
 	{
 		// Console keys can't be bound or generate characters
 		key = K_CONSOLE;
-	} else if ( cl_consoleUseScanCode->integer && keysym->scancode == SDL_SCANCODE_GRAVE ) {
+	} else if ( cl_consoleUseScanCode->integer && keyEvent->scancode == SDL_SCANCODE_GRAVE ) {
 		// Use the QWERTY grave key location as a console key (whatever the actual layout)
 		// We try our best to avoid any possible conflicts with keys at this location
 		// on other layouts such as:

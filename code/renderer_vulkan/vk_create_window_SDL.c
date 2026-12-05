@@ -33,11 +33,11 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 
 
 #ifdef USE_INTERNAL_SDL_HEADERS
-#   include "SDL.h"
-#   include "SDL_vulkan.h"
+#   include "SDL3/SDL.h"
+#   include "SDL3/SDL_vulkan.h"
 #else
-#   include <SDL.h>
-#   include <SDL_vulkan.h>
+#   include <SDL3/SDL.h>
+#   include <SDL3/SDL_vulkan.h>
 #endif
 
 
@@ -48,29 +48,56 @@ static SDL_Window* window_sdl = NULL;
 static cvar_t* r_displayIndex;
 
 
+/*
+ * SDL3 identifies displays by SDL_DisplayID rather than by index: map
+ * r_displayIndex onto the list SDL_GetDisplays() returns, falling back
+ * to the primary display.
+ */
+static SDL_DisplayID VKimp_GetDisplay(void)
+{
+	SDL_DisplayID id = 0;
+	int count = 0;
+	SDL_DisplayID *displays;
+
+	if( window_sdl != NULL )
+	{
+		id = SDL_GetDisplayForWindow( window_sdl );
+		if( id != 0 )
+			return id;
+	}
+
+	displays = SDL_GetDisplays( &count );
+	if( displays != NULL && r_displayIndex->integer >= 0 && r_displayIndex->integer < count )
+		id = displays[ r_displayIndex->integer ];
+	SDL_free( displays );
+
+	if( id == 0 )
+		id = SDL_GetPrimaryDisplay();
+
+	return id;
+}
+
+
 static void VKimp_DetectAvailableModes(void)
 {
 	int i, j;
 	char buf[ MAX_STRING_CHARS ] = { 0 };
+	int numSDLModes = 0;
 
-	SDL_DisplayMode windowMode;
-    
-	// If a window exists, note its display index
-	if( window_sdl != NULL )
+	SDL_DisplayID display = VKimp_GetDisplay();
+	if( display == 0 )
 	{
-		r_displayIndex->integer = SDL_GetWindowDisplayIndex( window_sdl );
-		if( r_displayIndex->integer < 0 )
-		{
-			ri.Printf(PRINT_ALL, "SDL_GetWindowDisplayIndex() failed: %s\n", SDL_GetError() );
-            return;
-		}
+		ri.Printf(PRINT_ALL, "Couldn't get display for window, no resolutions detected: %s\n", SDL_GetError() );
+		return;
 	}
 
-	int numSDLModes = SDL_GetNumDisplayModes( r_displayIndex->integer );
+	SDL_DisplayMode **displayModes = SDL_GetFullscreenDisplayModes( display, &numSDLModes );
+	const SDL_DisplayMode *windowMode = SDL_GetDesktopDisplayMode( display );
 
-	if( SDL_GetWindowDisplayMode( window_sdl, &windowMode ) < 0 || numSDLModes <= 0 )
+	if( !windowMode || !displayModes || numSDLModes <= 0 )
 	{
-		ri.Printf(PRINT_ALL, "Couldn't get window display mode, no resolutions detected: %s\n", SDL_GetError() );
+		SDL_free( displayModes );
+		ri.Printf(PRINT_ALL, "Couldn't get display modes, no resolutions detected: %s\n", SDL_GetError() );
 		return;
 	}
 
@@ -78,6 +105,7 @@ static void VKimp_DetectAvailableModes(void)
 	SDL_Rect* modes = SDL_calloc(numSDLModes, sizeof( SDL_Rect ));
 	if ( !modes )
 	{
+		SDL_free( displayModes );
         ////////////////////////////////////
 		ri.Error(ERR_FATAL, "Out of memory" );
         ////////////////////////////////////
@@ -85,36 +113,35 @@ static void VKimp_DetectAvailableModes(void)
 
 	for( i = 0; i < numSDLModes; i++ )
 	{
-		SDL_DisplayMode mode;
+		const SDL_DisplayMode *mode = displayModes[ i ];
 
-		if( SDL_GetDisplayMode( r_displayIndex->integer, i, &mode ) < 0 )
-			continue;
-
-		if( !mode.w || !mode.h )
+		if( !mode || !mode->w || !mode->h )
 		{
 			ri.Printf(PRINT_ALL,  " Display supports any resolution\n" );
 			SDL_free( modes );
+			SDL_free( displayModes );
 			return;
 		}
 
-		if( windowMode.format != mode.format )
+		if( windowMode->format != mode->format )
 			continue;
 
 		// SDL can give the same resolution with different refresh rates.
 		// Only list resolution once.
 		for( j = 0; j < numModes; j++ )
 		{
-			if( (mode.w == modes[ j ].w) && (mode.h == modes[ j ].h) )
+			if( (mode->w == modes[ j ].w) && (mode->h == modes[ j ].h) )
 				break;
 		}
 
 		if( j != numModes )
 			continue;
 
-		modes[ numModes ].w = mode.w;
-		modes[ numModes ].h = mode.h;
+		modes[ numModes ].w = mode->w;
+		modes[ numModes ].h = mode->h;
 		numModes++;
 	}
+	SDL_free( displayModes );
 
 	for( i = 0; i < numModes; i++ )
 	{
@@ -138,9 +165,9 @@ static void VKimp_DetectAvailableModes(void)
 
 static int VKimp_SetMode(int mode, qboolean fullscreen)
 {
-	SDL_DisplayMode desktopMode;
+	int desktopW = 640, desktopH = 480, desktopHz = 60;
 
-	Uint32 flags = SDL_WINDOW_SHOWN | SDL_WINDOW_VULKAN;
+	SDL_WindowFlags flags = SDL_WINDOW_VULKAN;
 
 	if ( r_allowResize->integer )
 		flags |= SDL_WINDOW_RESIZABLE;
@@ -148,29 +175,20 @@ static int VKimp_SetMode(int mode, qboolean fullscreen)
 
 	ri.Printf(PRINT_ALL,  "\n...VKimp_SetMode()...\n");
 
-    SDL_GetNumVideoDisplays();
-
-	int display_mode_count = SDL_GetNumDisplayModes(r_displayIndex->integer);
-	if (display_mode_count < 1)
-	{
-		ri.Printf(PRINT_ALL, " SDL_GetNumDisplayModes failed: %s", SDL_GetError());
-	}
-
-
-    int tmp = SDL_GetDesktopDisplayMode(r_displayIndex->integer, &desktopMode);
-	if( (tmp == 0) && (desktopMode.h > 0) )
+	const SDL_DisplayMode *desktopMode = SDL_GetDesktopDisplayMode( VKimp_GetDisplay() );
+	if( desktopMode && desktopMode->h > 0 )
     {
-    	Uint32 f = desktopMode.format;
-        ri.Printf(PRINT_DEVELOPER, " bpp %i\t%s\t%i x %i, refresh_rate: %dHz\n", SDL_BITSPERPIXEL(f), SDL_GetPixelFormatName(f), desktopMode.w, desktopMode.h, desktopMode.refresh_rate);
+    	SDL_PixelFormat f = desktopMode->format;
+        desktopW = desktopMode->w;
+        desktopH = desktopMode->h;
+        if( desktopMode->refresh_rate > 0.0f )
+            desktopHz = (int)( desktopMode->refresh_rate + 0.5f );
+        ri.Printf(PRINT_DEVELOPER, " bpp %i\t%s\t%i x %i, refresh_rate: %dHz\n", SDL_BITSPERPIXEL(f), SDL_GetPixelFormatName(f), desktopW, desktopH, desktopHz);
     }
-    else if (SDL_GetDisplayMode(r_displayIndex->integer, 0, &desktopMode) != 0)
+    else
 	{
-    	//mode = 0: use the first display mode SDL return;
-        ri.Printf(PRINT_ALL," SDL_GetDisplayMode failed: %s\n", SDL_GetError());
+        ri.Printf(PRINT_ALL," SDL_GetDesktopDisplayMode failed: %s\n", SDL_GetError());
         mode = 3;
-        desktopMode.w = 640;
-        desktopMode.h = 480;
-        desktopMode.refresh_rate = 60;
         fullscreen = 0;
 	}
 
@@ -179,11 +197,11 @@ static int VKimp_SetMode(int mode, qboolean fullscreen)
         // prevent crush the OS
         r_mode->integer = mode = -2;
         		
+        // SDL3: with no fullscreen mode set this is borderless desktop fullscreen
         flags |= SDL_WINDOW_FULLSCREEN;
-		flags |= SDL_WINDOW_BORDERLESS;
     }
 
-    R_SetWinMode( mode, desktopMode.w, desktopMode.h, desktopMode.refresh_rate );
+    R_SetWinMode( mode, desktopW, desktopH, desktopHz );
     
 
 
@@ -200,17 +218,14 @@ static int VKimp_SetMode(int mode, qboolean fullscreen)
 
     R_GetWinResolution(&width, &height);
 
-	window_sdl = SDL_CreateWindow( 
-					CLIENT_WINDOW_TITLE, 
-					SDL_WINDOWPOS_CENTERED,
-					SDL_WINDOWPOS_CENTERED, 
-					width, 
-					height, 
-					flags );
+	window_sdl = SDL_CreateWindow( CLIENT_WINDOW_TITLE, width, height, flags );
 
 
 	if( window_sdl )
     {
+        if( !fullscreen )
+            SDL_SetWindowPosition( window_sdl, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED );
+
         VKimp_DetectAvailableModes();
         return 0;
     }
@@ -245,13 +260,13 @@ static int vk_loadLibrary( void )
 	int i;
 #endif
 
-	if ( SDL_Vulkan_LoadLibrary( NULL ) == 0 )
+	if ( SDL_Vulkan_LoadLibrary( NULL ) )
 		return 0;
 
 #ifdef __APPLE__
 	for ( i = 0; i < ARRAY_LEN( paths ); i++ )
 	{
-		if ( SDL_Vulkan_LoadLibrary( paths[i] ) == 0 )
+		if ( SDL_Vulkan_LoadLibrary( paths[i] ) )
 		{
 			ri.Printf( PRINT_DEVELOPER, "Vulkan: loaded %s\n", paths[i] );
 			return 0;
@@ -265,33 +280,24 @@ static int vk_loadLibrary( void )
 
 void vk_createWindow(void)
 {
-	ri.Printf(PRINT_ALL, "\n...Creating window (using SDL2)...\n");
+	ri.Printf(PRINT_ALL, "\n...Creating window (using SDL3)...\n");
 
-	// Print SDL2 Version ....
-	SDL_version v;
-	SDL_version *sdl_version = &v;
-	SDL_GetVersion(&v);
+	int v = SDL_GetVersion();
 	ri.Printf(PRINT_DEVELOPER, " Found SDL version %i.%i.%i\n",
-		sdl_version->major,sdl_version->minor,sdl_version->patch);
+		SDL_VERSIONNUM_MAJOR(v), SDL_VERSIONNUM_MINOR(v), SDL_VERSIONNUM_MICRO(v));
 
 	r_displayIndex = ri.Cvar_Get( "r_displayIndex", "0", CVAR_ARCHIVE | CVAR_LATCH );
 
-	SDL_Surface* icon = SDL_CreateRGBSurfaceFrom(
-			(void *)CLIENT_WINDOW_ICON.pixel_data,
+	SDL_Surface* icon = SDL_CreateSurfaceFrom(
 			CLIENT_WINDOW_ICON.width,
 			CLIENT_WINDOW_ICON.height,
-			CLIENT_WINDOW_ICON.bytes_per_pixel * 8,
-			CLIENT_WINDOW_ICON.bytes_per_pixel * CLIENT_WINDOW_ICON.width,
-#ifdef Q3_LITTLE_ENDIAN
-            0x000000FF, 0x0000FF00, 0x00FF0000, 0xFF000000
-#else
-			0xFF000000, 0x00FF0000, 0x0000FF00, 0x000000FF
-#endif
-			);
+			SDL_PIXELFORMAT_RGBA32,
+			(void *)CLIENT_WINDOW_ICON.pixel_data,
+			CLIENT_WINDOW_ICON.bytes_per_pixel * CLIENT_WINDOW_ICON.width );
 
 	if (icon == NULL)
 	{
-		ri.Printf(PRINT_ALL, " SDL_CreateRGBSurface Failed. \n" );
+		ri.Printf(PRINT_ALL, " SDL_CreateSurfaceFrom failed: %s\n", SDL_GetError() );
 	}
 
 	if (ri.Cvar_VariableIntegerValue( "com_abnormalExit" ) )
@@ -309,7 +315,7 @@ void vk_createWindow(void)
 	{
 		ri.Printf(PRINT_DEVELOPER, " Video is not initialized before, so initial it.\n");
 
-		if (SDL_Init(SDL_INIT_VIDEO) != 0)
+		if (!SDL_Init(SDL_INIT_VIDEO))
 		{
 			ri.Printf(PRINT_ALL, " SDL_Init( SDL_INIT_VIDEO ) FAILED (%s)\n", SDL_GetError());
 		}
@@ -350,9 +356,11 @@ void vk_createWindow(void)
 
 success:
 
-	SDL_SetWindowIcon( window_sdl, icon );
-
-	SDL_FreeSurface( icon );
+	if (icon != NULL)
+	{
+		SDL_SetWindowIcon( window_sdl, icon );
+		SDL_DestroySurface( icon );
+	}
 
 	// This depends on SDL_INIT_VIDEO, hence having it here
 	ri.IN_Init(window_sdl);
@@ -365,17 +373,18 @@ success:
  */
 unsigned int vk_getRequiredInstanceExtensions(const char **names, unsigned int max)
 {
-	unsigned int count = 0;
+	Uint32 count = 0, i;
+	const char * const *exts = SDL_Vulkan_GetInstanceExtensions(&count);
 
-	if (!SDL_Vulkan_GetInstanceExtensions(window_sdl, &count, NULL))
+	if (exts == NULL)
 		ri.Error(ERR_FATAL, "SDL_Vulkan_GetInstanceExtensions(): %s", SDL_GetError());
 
 	if (names != NULL)
 	{
 		if (count > max)
 			count = max;
-		if (!SDL_Vulkan_GetInstanceExtensions(window_sdl, &count, names))
-			ri.Error(ERR_FATAL, "SDL_Vulkan_GetInstanceExtensions(): %s", SDL_GetError());
+		for (i = 0; i < count; i++)
+			names[i] = exts[i];
 	}
 
 	return count;
@@ -405,7 +414,7 @@ qboolean vk_isSupported(void)
 	qboolean videoWasInit = SDL_WasInit(SDL_INIT_VIDEO) != 0;
 	qboolean supported = qfalse;
 
-	if (!videoWasInit && SDL_InitSubSystem(SDL_INIT_VIDEO) != 0)
+	if (!videoWasInit && !SDL_InitSubSystem(SDL_INIT_VIDEO))
 	{
 		ri.Printf(PRINT_ALL, "Vulkan: SDL_InitSubSystem( SDL_INIT_VIDEO ) failed: %s\n", SDL_GetError());
 		return qfalse;
@@ -512,7 +521,7 @@ void vk_getInstanceProcAddrImpl(void)
         ri.Error(ERR_FATAL, "Failed to find entrypoint vkGetInstanceProcAddr\n"); 
     }
     
-    ri.Printf(PRINT_DEVELOPER,  " Get instance proc address. (using SDL2)\n");
+    ri.Printf(PRINT_DEVELOPER,  " Get instance proc address. (using SDL3)\n");
 }
 
 
@@ -532,7 +541,7 @@ void vk_createSurfaceImpl(void)
 {
     ri.Printf(PRINT_DEVELOPER, " Create Surface: vk.surface.\n");
 
-    if(!SDL_Vulkan_CreateSurface(window_sdl, vk.instance, &vk.surface))
+    if(!SDL_Vulkan_CreateSurface(window_sdl, vk.instance, NULL, &vk.surface))
     {
         vk.surface = VK_NULL_HANDLE;
         ri.Error(ERR_FATAL, "SDL_Vulkan_CreateSurface(): %s\n", SDL_GetError());
@@ -557,7 +566,7 @@ void vk_minimizeWindow( void )
 
     if( isWinFullscreen )
 	{
-		toggleWorked = (SDL_SetWindowFullscreen( window_sdl, 0 ) >= 0);
+		toggleWorked = SDL_SetWindowFullscreen( window_sdl, false );
 	}
 
     // SDL_WM_ToggleFullScreen didn't work, so do it the slow way
