@@ -208,8 +208,27 @@ struct Vk_Instance {
 	VkDeviceMemory depth_image_memory;
 	VkImageView depth_image_view;
 
+	// The scene is rendered into scene_image with render_pass, then copied
+	// to the swapchain image by the gamma pipeline in present_render_pass.
+	VkImage scene_image;
+	VkDeviceMemory scene_image_memory;
+	VkImageView scene_image_view;
+
 	VkRenderPass render_pass;
 	VkFramebuffer framebuffers[MAX_SWAPCHAIN_IMAGES];
+
+	VkRenderPass present_render_pass;
+	VkFramebuffer present_framebuffers[MAX_SWAPCHAIN_IMAGES];
+	uint32_t present_width;
+	uint32_t present_height;
+
+	VkSampler gamma_sampler;
+	VkDescriptorPool gamma_descriptor_pool;
+	VkDescriptorSet gamma_descriptor_set;
+	VkPipelineLayout gamma_pipeline_layout;
+	VkShaderModule gamma_vs;
+	VkShaderModule gamma_fs;
+	VkPipeline gamma_pipeline;
 
 	VkDescriptorPool descriptor_pool;
 	VkDescriptorSetLayout set_layout;

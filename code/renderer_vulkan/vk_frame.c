@@ -31,6 +31,8 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #include "vk_shade_geometry.h"
 #include "vk_frame.h"
 #include "vk_swapchain.h"
+#include "vk_image.h"
+#include "tr_globals.h"
 
 //  Synchronization of access to resources is primarily the responsibility
 //  of the application in Vulkan. The order of execution of commands with
@@ -205,7 +207,8 @@ static void vk_createRenderPass(VkDevice device)
 	attachments[0].stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
 	attachments[0].stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
 	attachments[0].initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
-	attachments[0].finalLayout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
+	// the gamma pass samples the scene image afterwards
+	attachments[0].finalLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
 
 	attachments[1].flags = 0;
 	attachments[1].format = vk.fmt_DepthStencil;
@@ -270,12 +273,128 @@ static void vk_createRenderPass(VkDevice device)
     // subpasses. Operations right before and right after this subpass also
     // count as inplicit "subpasses".
 
-	desc.dependencyCount = 0;
-	desc.pDependencies = NULL;
+	// Scene writes must finish before the gamma pass reads them, and the
+	// gamma pass read of the previous frame before the scene is redrawn.
+	VkSubpassDependency deps[2];
+	memset(deps, 0, sizeof(deps));
+	deps[0].srcSubpass = VK_SUBPASS_EXTERNAL;
+	deps[0].dstSubpass = 0;
+	deps[0].srcStageMask = VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT;
+	deps[0].dstStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
+	deps[0].srcAccessMask = 0;
+	deps[0].dstAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
+	deps[1].srcSubpass = 0;
+	deps[1].dstSubpass = VK_SUBPASS_EXTERNAL;
+	deps[1].srcStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
+	deps[1].dstStageMask = VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT;
+	deps[1].srcAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
+	deps[1].dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
+
+	desc.dependencyCount = 2;
+	desc.pDependencies = deps;
 
 	VK_CHECK(qvkCreateRenderPass(device, &desc, NULL, &vk.render_pass));
 }
 
+
+
+// Offscreen color image the scene is rendered into. It uses the swapchain
+// format so the scene render pass stays compatible with all pipelines.
+static void vk_createSceneImage(uint32_t w, uint32_t h)
+{
+    ri.Printf(PRINT_DEVELOPER, " Create scene image: vk.scene_image, %d x %d. \n", w, h);
+
+    VkImageCreateInfo desc;
+    memset(&desc, 0, sizeof(desc));
+    desc.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
+    desc.imageType = VK_IMAGE_TYPE_2D;
+    desc.format = vk.surface_format.format;
+    desc.extent.width = w;
+    desc.extent.height = h;
+    desc.extent.depth = 1;
+    desc.mipLevels = 1;
+    desc.arrayLayers = 1;
+    desc.samples = VK_SAMPLE_COUNT_1_BIT;
+    desc.tiling = VK_IMAGE_TILING_OPTIMAL;
+    desc.usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
+    desc.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
+    desc.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+    VK_CHECK(qvkCreateImage(vk.device, &desc, NULL, &vk.scene_image));
+
+    VkMemoryRequirements memory_requirements;
+    qvkGetImageMemoryRequirements(vk.device, vk.scene_image, &memory_requirements);
+
+    VkMemoryAllocateInfo alloc_info;
+    alloc_info.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
+    alloc_info.pNext = NULL;
+    alloc_info.allocationSize = memory_requirements.size;
+    alloc_info.memoryTypeIndex = find_memory_type(memory_requirements.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
+    VK_CHECK(qvkAllocateMemory(vk.device, &alloc_info, NULL, &vk.scene_image_memory));
+    VK_CHECK(qvkBindImageMemory(vk.device, vk.scene_image, vk.scene_image_memory, 0));
+
+    VkImageViewCreateInfo view;
+    memset(&view, 0, sizeof(view));
+    view.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
+    view.image = vk.scene_image;
+    view.viewType = VK_IMAGE_VIEW_TYPE_2D;
+    view.format = vk.surface_format.format;
+    view.components.r = VK_COMPONENT_SWIZZLE_IDENTITY;
+    view.components.g = VK_COMPONENT_SWIZZLE_IDENTITY;
+    view.components.b = VK_COMPONENT_SWIZZLE_IDENTITY;
+    view.components.a = VK_COMPONENT_SWIZZLE_IDENTITY;
+    view.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+    view.subresourceRange.levelCount = 1;
+    view.subresourceRange.layerCount = 1;
+    VK_CHECK(qvkCreateImageView(vk.device, &view, NULL, &vk.scene_image_view));
+}
+
+
+// Render pass for the final gamma/overbright pass into the swapchain image.
+static void vk_createPresentRenderPass(VkDevice device)
+{
+    VkAttachmentDescription attachment;
+    attachment.flags = 0;
+    attachment.format = vk.surface_format.format;
+    attachment.samples = VK_SAMPLE_COUNT_1_BIT;
+    attachment.loadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
+    attachment.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+    attachment.stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
+    attachment.stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
+    attachment.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+    attachment.finalLayout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
+
+    VkAttachmentReference color_ref;
+    color_ref.attachment = 0;
+    color_ref.layout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+
+    VkSubpassDescription subpass;
+    memset(&subpass, 0, sizeof(subpass));
+    subpass.pipelineBindPoint = VK_PIPELINE_BIND_POINT_GRAPHICS;
+    subpass.colorAttachmentCount = 1;
+    subpass.pColorAttachments = &color_ref;
+
+    // the swapchain image is only ours after the acquire semaphore,
+    // which is waited on at the color attachment output stage
+    VkSubpassDependency dep;
+    memset(&dep, 0, sizeof(dep));
+    dep.srcSubpass = VK_SUBPASS_EXTERNAL;
+    dep.dstSubpass = 0;
+    dep.srcStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
+    dep.dstStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
+    dep.srcAccessMask = 0;
+    dep.dstAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
+
+    VkRenderPassCreateInfo desc;
+    memset(&desc, 0, sizeof(desc));
+    desc.sType = VK_STRUCTURE_TYPE_RENDER_PASS_CREATE_INFO;
+    desc.attachmentCount = 1;
+    desc.pAttachments = &attachment;
+    desc.subpassCount = 1;
+    desc.pSubpasses = &subpass;
+    desc.dependencyCount = 1;
+    desc.pDependencies = &dep;
+    VK_CHECK(qvkCreateRenderPass(device, &desc, NULL, &vk.present_render_pass));
+}
 
 
 void vk_createFrameBuffers(uint32_t w, uint32_t h) 
@@ -360,6 +479,10 @@ void vk_createFrameBuffers(uint32_t w, uint32_t h)
     // per-sample operations are performed in rasterization order.
     
 	vk_createRenderPass(vk.device);
+	vk_createPresentRenderPass(vk.device);
+	vk_createSceneImage(w, h);
+	vk.present_width = w;
+	vk.present_height = h;
 
 
     // Framebuffers for each swapchain image.
@@ -381,9 +504,10 @@ void vk_createFrameBuffers(uint32_t w, uint32_t h)
     uint32_t i;
     for (i = 0; i < vk.swapchain_image_count; i++)
     {
-        // set color and depth attachment
+        // set color and depth attachment; the scene is drawn offscreen
+        // and copied to the swapchain image by the gamma pass
         VkImageView attachments[2] = {
-            vk.swapchain_image_views[i], vk.depth_image_view };
+            vk.scene_image_view, vk.depth_image_view };
         
         VkFramebufferCreateInfo desc;
         desc.sType = VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO;
@@ -404,6 +528,11 @@ void vk_createFrameBuffers(uint32_t w, uint32_t h)
         desc.layers = 1;
 
         VK_CHECK(qvkCreateFramebuffer(vk.device, &desc, NULL, &vk.framebuffers[i]));
+
+        desc.renderPass = vk.present_render_pass;
+        desc.attachmentCount = 1;
+        desc.pAttachments = &vk.swapchain_image_views[i];
+        VK_CHECK(qvkCreateFramebuffer(vk.device, &desc, NULL, &vk.present_framebuffers[i]));
 
         // Applications must ensure that all accesses to memory that backs
         // image subresources used as attachments in a given renderpass instance 
@@ -440,12 +569,237 @@ void vk_destroyFrameBuffers(void)
 	for (i = 0; i < vk.swapchain_image_count; i++)
     {
 		qvkDestroyFramebuffer(vk.device, vk.framebuffers[i], NULL);
+		qvkDestroyFramebuffer(vk.device, vk.present_framebuffers[i], NULL);
 		qvkDestroyImageView(vk.device, vk.swapchain_image_views[i], NULL);
     }
 
     qvkDestroySwapchainKHR(vk.device, vk.swapchain, NULL);
 
     qvkDestroyRenderPass(vk.device, vk.render_pass, NULL);
+    qvkDestroyRenderPass(vk.device, vk.present_render_pass, NULL);
+
+    qvkDestroyImageView(vk.device, vk.scene_image_view, NULL);
+    qvkDestroyImage(vk.device, vk.scene_image, NULL);
+    qvkFreeMemory(vk.device, vk.scene_image_memory, NULL);
+}
+
+
+static void vk_createGammaShaderModule(const unsigned char* pBytes, int count, VkShaderModule* pModule)
+{
+    VkShaderModuleCreateInfo desc;
+    desc.sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO;
+    desc.pNext = NULL;
+    desc.flags = 0;
+    desc.codeSize = count;
+    desc.pCode = (const uint32_t*)pBytes;
+    VK_CHECK(qvkCreateShaderModule(vk.device, &desc, NULL, pModule));
+}
+
+
+// Pipeline that copies the scene image to the swapchain image, applying
+// r_gamma and the overbright scale. Needs vk_createFrameBuffers first.
+void vk_createGammaPipeline(void)
+{
+    extern unsigned char gamma_vert_spv[];
+    extern int gamma_vert_spv_size;
+    extern unsigned char gamma_frag_spv[];
+    extern int gamma_frag_spv_size;
+
+    ri.Printf(PRINT_DEVELOPER, " Create gamma pipeline \n");
+
+    vk_createGammaShaderModule(gamma_vert_spv, gamma_vert_spv_size, &vk.gamma_vs);
+    vk_createGammaShaderModule(gamma_frag_spv, gamma_frag_spv_size, &vk.gamma_fs);
+
+    {
+        VkSamplerCreateInfo desc;
+        memset(&desc, 0, sizeof(desc));
+        desc.sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO;
+        desc.magFilter = VK_FILTER_NEAREST;
+        desc.minFilter = VK_FILTER_NEAREST;
+        desc.mipmapMode = VK_SAMPLER_MIPMAP_MODE_NEAREST;
+        desc.addressModeU = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
+        desc.addressModeV = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
+        desc.addressModeW = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
+        desc.maxAnisotropy = 1.0f;
+        VK_CHECK(qvkCreateSampler(vk.device, &desc, NULL, &vk.gamma_sampler));
+    }
+
+    // own pool: the shared one gets reset when images are freed
+    {
+        VkDescriptorPoolSize pool_size;
+        pool_size.type = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+        pool_size.descriptorCount = 1;
+
+        VkDescriptorPoolCreateInfo desc;
+        memset(&desc, 0, sizeof(desc));
+        desc.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
+        desc.maxSets = 1;
+        desc.poolSizeCount = 1;
+        desc.pPoolSizes = &pool_size;
+        VK_CHECK(qvkCreateDescriptorPool(vk.device, &desc, NULL, &vk.gamma_descriptor_pool));
+
+        VkDescriptorSetAllocateInfo alloc;
+        memset(&alloc, 0, sizeof(alloc));
+        alloc.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
+        alloc.descriptorPool = vk.gamma_descriptor_pool;
+        alloc.descriptorSetCount = 1;
+        alloc.pSetLayouts = &vk.set_layout;
+        VK_CHECK(qvkAllocateDescriptorSets(vk.device, &alloc, &vk.gamma_descriptor_set));
+
+        VkDescriptorImageInfo image_info;
+        image_info.sampler = vk.gamma_sampler;
+        image_info.imageView = vk.scene_image_view;
+        image_info.imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+
+        VkWriteDescriptorSet write;
+        memset(&write, 0, sizeof(write));
+        write.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+        write.dstSet = vk.gamma_descriptor_set;
+        write.dstBinding = 0;
+        write.descriptorCount = 1;
+        write.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+        write.pImageInfo = &image_info;
+        qvkUpdateDescriptorSets(vk.device, 1, &write, 0, NULL);
+    }
+
+    {
+        VkPushConstantRange push_range;
+        push_range.stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
+        push_range.offset = 0;
+        push_range.size = 2 * sizeof(float);
+
+        VkPipelineLayoutCreateInfo desc;
+        memset(&desc, 0, sizeof(desc));
+        desc.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO;
+        desc.setLayoutCount = 1;
+        desc.pSetLayouts = &vk.set_layout;
+        desc.pushConstantRangeCount = 1;
+        desc.pPushConstantRanges = &push_range;
+        VK_CHECK(qvkCreatePipelineLayout(vk.device, &desc, NULL, &vk.gamma_pipeline_layout));
+    }
+
+    VkPipelineShaderStageCreateInfo stages[2];
+    memset(stages, 0, sizeof(stages));
+    stages[0].sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
+    stages[0].stage = VK_SHADER_STAGE_VERTEX_BIT;
+    stages[0].module = vk.gamma_vs;
+    stages[0].pName = "main";
+    stages[1].sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
+    stages[1].stage = VK_SHADER_STAGE_FRAGMENT_BIT;
+    stages[1].module = vk.gamma_fs;
+    stages[1].pName = "main";
+
+    VkPipelineVertexInputStateCreateInfo vertex_input;
+    memset(&vertex_input, 0, sizeof(vertex_input));
+    vertex_input.sType = VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO;
+
+    VkPipelineInputAssemblyStateCreateInfo input_assembly;
+    memset(&input_assembly, 0, sizeof(input_assembly));
+    input_assembly.sType = VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO;
+    input_assembly.topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
+
+    VkPipelineViewportStateCreateInfo viewport_state;
+    memset(&viewport_state, 0, sizeof(viewport_state));
+    viewport_state.sType = VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO;
+    viewport_state.viewportCount = 1;
+    viewport_state.scissorCount = 1;
+
+    VkPipelineRasterizationStateCreateInfo rasterization;
+    memset(&rasterization, 0, sizeof(rasterization));
+    rasterization.sType = VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO;
+    rasterization.polygonMode = VK_POLYGON_MODE_FILL;
+    rasterization.cullMode = VK_CULL_MODE_NONE;
+    rasterization.frontFace = VK_FRONT_FACE_CLOCKWISE;
+    rasterization.lineWidth = 1.0f;
+
+    VkPipelineMultisampleStateCreateInfo multisample;
+    memset(&multisample, 0, sizeof(multisample));
+    multisample.sType = VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO;
+    multisample.rasterizationSamples = VK_SAMPLE_COUNT_1_BIT;
+
+    VkPipelineColorBlendAttachmentState blend_attachment;
+    memset(&blend_attachment, 0, sizeof(blend_attachment));
+    blend_attachment.colorWriteMask = VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT |
+        VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT;
+
+    VkPipelineColorBlendStateCreateInfo blend;
+    memset(&blend, 0, sizeof(blend));
+    blend.sType = VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO;
+    blend.attachmentCount = 1;
+    blend.pAttachments = &blend_attachment;
+
+    VkDynamicState dynamic_states[2] = { VK_DYNAMIC_STATE_VIEWPORT, VK_DYNAMIC_STATE_SCISSOR };
+    VkPipelineDynamicStateCreateInfo dynamic;
+    memset(&dynamic, 0, sizeof(dynamic));
+    dynamic.sType = VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO;
+    dynamic.dynamicStateCount = 2;
+    dynamic.pDynamicStates = dynamic_states;
+
+    VkGraphicsPipelineCreateInfo desc;
+    memset(&desc, 0, sizeof(desc));
+    desc.sType = VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO;
+    desc.stageCount = 2;
+    desc.pStages = stages;
+    desc.pVertexInputState = &vertex_input;
+    desc.pInputAssemblyState = &input_assembly;
+    desc.pViewportState = &viewport_state;
+    desc.pRasterizationState = &rasterization;
+    desc.pMultisampleState = &multisample;
+    desc.pColorBlendState = &blend;
+    desc.pDynamicState = &dynamic;
+    desc.layout = vk.gamma_pipeline_layout;
+    desc.renderPass = vk.present_render_pass;
+    desc.subpass = 0;
+    desc.basePipelineIndex = -1;
+    VK_CHECK(qvkCreateGraphicsPipelines(vk.device, VK_NULL_HANDLE, 1, &desc, NULL, &vk.gamma_pipeline));
+}
+
+
+void vk_destroyGammaPipeline(void)
+{
+    qvkDestroyPipeline(vk.device, vk.gamma_pipeline, NULL);
+    qvkDestroyPipelineLayout(vk.device, vk.gamma_pipeline_layout, NULL);
+    qvkDestroyDescriptorPool(vk.device, vk.gamma_descriptor_pool, NULL);
+    qvkDestroySampler(vk.device, vk.gamma_sampler, NULL);
+    qvkDestroyShaderModule(vk.device, vk.gamma_vs, NULL);
+    qvkDestroyShaderModule(vk.device, vk.gamma_fs, NULL);
+}
+
+
+// Draws the scene image into the swapchain image with gamma and overbright.
+static void vk_drawGammaPass(void)
+{
+    VkRenderPassBeginInfo begin;
+    memset(&begin, 0, sizeof(begin));
+    begin.sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO;
+    begin.renderPass = vk.present_render_pass;
+    begin.framebuffer = vk.present_framebuffers[vk.idx_swapchain_image];
+    begin.renderArea.extent.width = vk.present_width;
+    begin.renderArea.extent.height = vk.present_height;
+    qvkCmdBeginRenderPass(vk.command_buffer, &begin, VK_SUBPASS_CONTENTS_INLINE);
+
+    VkViewport viewport;
+    viewport.x = 0.0f;
+    viewport.y = 0.0f;
+    viewport.width = (float)vk.present_width;
+    viewport.height = (float)vk.present_height;
+    viewport.minDepth = 0.0f;
+    viewport.maxDepth = 1.0f;
+    qvkCmdSetViewport(vk.command_buffer, 0, 1, &viewport);
+    qvkCmdSetScissor(vk.command_buffer, 0, 1, &begin.renderArea);
+
+    float push[2];
+    push[0] = (float)(1 << tr.overbrightBits);
+    push[1] = 1.0f / Com_Clamp(0.5f, 3.0f, r_gamma->value);
+
+    qvkCmdBindPipeline(vk.command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.gamma_pipeline);
+    qvkCmdBindDescriptorSets(vk.command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS,
+        vk.gamma_pipeline_layout, 0, 1, &vk.gamma_descriptor_set, 0, NULL);
+    qvkCmdPushConstants(vk.command_buffer, vk.gamma_pipeline_layout,
+        VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(push), push);
+    qvkCmdDraw(vk.command_buffer, 3, 1, 0, 0);
+
+    qvkCmdEndRenderPass(vk.command_buffer);
 }
 
 
@@ -593,6 +947,8 @@ void vk_begin_frame(void)
 void vk_end_frame(void)
 {
 	qvkCmdEndRenderPass(vk.command_buffer);
+
+	vk_drawGammaPass();
 	
     VK_CHECK(qvkEndCommandBuffer(vk.command_buffer));
 

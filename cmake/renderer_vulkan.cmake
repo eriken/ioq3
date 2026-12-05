@@ -73,6 +73,8 @@ set(RENDERER_VULKAN_SOURCES
 
 # Pre-compiled SPIR-V shaders embedded as C byte arrays
 set(RENDERER_VULKAN_SHADER_SOURCES
+    ${SOURCE_DIR}/renderer_vulkan/shaders/Compiled/gamma_frag.c
+    ${SOURCE_DIR}/renderer_vulkan/shaders/Compiled/gamma_vert.c
     ${SOURCE_DIR}/renderer_vulkan/shaders/Compiled/multi_texture_clipping_plane_vert.c
     ${SOURCE_DIR}/renderer_vulkan/shaders/Compiled/multi_texture_frag.c
     ${SOURCE_DIR}/renderer_vulkan/shaders/Compiled/multi_texture_vert.c

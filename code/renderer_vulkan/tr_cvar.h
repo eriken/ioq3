@@ -62,6 +62,7 @@ extern cvar_t	*r_showcluster;
 extern cvar_t	*r_mode;				// video mode
 extern cvar_t	*r_fullscreen;
 extern cvar_t	*r_gamma;
+extern cvar_t	*r_overBrightBits;
 
 
 extern cvar_t	*r_singleShader;				// make most world faces use default shader

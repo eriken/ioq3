@@ -99,6 +99,8 @@ void vk_initialize(void)
 	//
     create_standard_pipelines();
 
+    vk_createGammaPipeline();
+
     vk.isInitialized = VK_TRUE;
 }
 
@@ -119,6 +121,8 @@ void vk_shutdown(void)
     // device and instance (vk_clearProcAddress) then.
     if (vk.isInitialized)
     {
+        vk_destroyGammaPipeline();
+
         vk_destroyDepthAttachment();
 
         vk_destroyFrameBuffers();

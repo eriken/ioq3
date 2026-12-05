@@ -80,6 +80,7 @@ typedef struct {
 	viewParms_t				viewParms;
 
 	float					identityLight;		// 1.0 / ( 1 << overbrightBits )
+	int						overbrightBits;		// r_overBrightBits, applied by the gamma pass
 	int						identityLightByte;	// identityLight * 255
 
 	orientationr_t			or;					// for current entity

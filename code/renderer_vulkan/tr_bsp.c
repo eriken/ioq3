@@ -103,9 +103,9 @@ R_ColorShiftLightingBytes
 static	void R_ColorShiftLightingBytes( byte in[4], byte out[4] ) {
 	int	r, g, b;
 
-	// shift the color data based on overbright range
-	int shift = 2;
-        //r_mapOverBrightBits->integer;
+	// shift the color data based on overbright range: maps are lit for
+	// 2 bits, the gamma pass provides tr.overbrightBits of them
+	int shift = 1 << ( 2 - tr.overbrightBits );
 
 	// shift the data based on overbright range
 	r = in[0] * shift;

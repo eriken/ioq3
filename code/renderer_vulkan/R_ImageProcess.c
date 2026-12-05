@@ -123,9 +123,10 @@ void R_LightScaleTexture (unsigned char* dst, unsigned char* in, unsigned int nB
             unsigned int n2 = i + 2;
             unsigned int n3 = i + 3;
 
-            dst[i] = s_gammatable[s_intensitytable[in[i]]];
-            dst[n1] = s_gammatable[s_intensitytable[in[n1]]];
-            dst[n2] = s_gammatable[s_intensitytable[in[n2]]];
+            // r_gamma is applied by the final gamma pass, not baked in
+            dst[i] = s_intensitytable[in[i]];
+            dst[n1] = s_intensitytable[in[n1]];
+            dst[n2] = s_intensitytable[in[n2]];
             dst[n3] = in[n3];
         }
     }

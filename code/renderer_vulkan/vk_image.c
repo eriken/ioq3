@@ -998,7 +998,17 @@ void R_InitImages( void )
 
 	// setup the overbright lighting
 
-	tr.identityLight = 1.0f;
+	// The gamma pass scales the whole frame by 1 << overbrightBits, so
+	// lighting can go brighter than the 8-bit range, like the original
+	// hardware gamma ramp. Maps are lit for 2 bits of overbright.
+	tr.overbrightBits = r_overBrightBits->integer;
+	if ( tr.overbrightBits > 2 ) {
+		tr.overbrightBits = 2;
+	} else if ( tr.overbrightBits < 0 ) {
+		tr.overbrightBits = 0;
+	}
+
+	tr.identityLight = 1.0f / ( 1 << tr.overbrightBits );
 	tr.identityLightByte = 255 * tr.identityLight;
 
     // build brightness translation tables

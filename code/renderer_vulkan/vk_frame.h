@@ -35,6 +35,9 @@ void vk_end_frame(void);
 void vk_createFrameBuffers(uint32_t w, uint32_t h);
 void vk_destroyFrameBuffers(void);
 
+void vk_createGammaPipeline(void);
+void vk_destroyGammaPipeline(void);
+
 void vk_createSwapChain(VkDevice device, VkSurfaceKHR surface, VkSurfaceFormatKHR surface_format);
 
 void vk_create_sync_primitives(void);
