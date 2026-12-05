@@ -52,6 +52,7 @@ cvar_t *r_allowSoftwareGL; // Don't abort out if a hardware visual can't be obta
 cvar_t *r_allowResize; // make window resizable
 cvar_t *r_centerWindow;
 cvar_t *r_sdlDriver;
+cvar_t *r_highDPI; // render at the display's full pixel density (Retina)
 cvar_t *r_preferOpenGLES;
 
 int qglMajorVersion, qglMinorVersion;
@@ -423,13 +424,20 @@ static int GLimp_SetMode(int mode, qboolean fullscreen, qboolean noborder, qbool
 	SDL_Surface *icon = NULL;
 	Uint64 flags = SDL_WINDOW_HIDDEN | SDL_WINDOW_OPENGL;
 	const SDL_DisplayMode *desktopMode = NULL;
-	int display = 0;
+	SDL_DisplayID display = 0;
 	int x = SDL_WINDOWPOS_UNDEFINED, y = SDL_WINDOWPOS_UNDEFINED;
 
 	ri.Printf( PRINT_ALL, "Initializing OpenGL display\n");
 
 	if ( r_allowResize->integer )
 		flags |= SDL_WINDOW_RESIZABLE;
+
+	// Window sizes (r_mode, r_customwidth/height) are in screen points; with
+	// high pixel density the drawable is bigger by the display scale, and
+	// glConfig.vidWidth/vidHeight are set to that pixel size once the window
+	// exists. Without it, a Retina display upscales a point-sized image.
+	if ( r_highDPI->integer )
+		flags |= SDL_WINDOW_HIGH_PIXEL_DENSITY;
 
 #ifdef USE_ICON
 	icon = SDL_CreateSurfaceFrom(
@@ -444,12 +452,13 @@ static int GLimp_SetMode(int mode, qboolean fullscreen, qboolean noborder, qbool
 	if( SDL_window != NULL )
 	{
 		display = SDL_GetDisplayForWindow( SDL_window );
-		if( display < 0 )
-		{
-			ri.Printf( PRINT_DEVELOPER, "SDL_GetWindowDisplayIndex() failed: %s\n", SDL_GetError() );
-			display = 0;
-		}
+		if( display == 0 )
+			ri.Printf( PRINT_DEVELOPER, "SDL_GetDisplayForWindow() failed: %s\n", SDL_GetError() );
 	}
+
+	// SDL3 display IDs start at 1; 0 is invalid, so use the primary display
+	if( display == 0 )
+		display = SDL_GetPrimaryDisplay();
 
 	desktopMode = SDL_GetDesktopDisplayMode( display );
 	if( desktopMode && desktopMode->h > 0 )
@@ -777,20 +786,31 @@ static int GLimp_SetMode(int mode, qboolean fullscreen, qboolean noborder, qbool
 
 		if( fullscreen )
 		{
-			SDL_DisplayMode desiredMode;
+			// SDL3 takes either NULL (borderless desktop fullscreen) or one
+			// of the display's own modes (exclusive fullscreen)
+			SDL_DisplayMode closestMode;
+			const SDL_DisplayMode *fullscreenMode = NULL;
 
-			switch( testColorBits )
+			glConfig.displayFrequency = ri.Cvar_VariableIntegerValue( "r_displayRefresh" );
+
+			if( mode != -2 )
 			{
-				case 16: desiredMode.format = SDL_PIXELFORMAT_RGB565; break;
-				case 24: desiredMode.format = SDL_PIXELFORMAT_RGB24;  break;
-				default: ri.Printf( PRINT_DEVELOPER, "testColorBits is %d, can't fullscreen\n", testColorBits ); continue;
+				if( SDL_GetClosestFullscreenDisplayMode( SDL_GetDisplayForWindow( SDL_window ),
+						glConfig.vidWidth, glConfig.vidHeight, (float)glConfig.displayFrequency,
+						r_highDPI->integer ? true : false, &closestMode ) )
+				{
+					fullscreenMode = &closestMode;
+					ri.Printf( PRINT_ALL, "Fullscreen mode %dx%d @ %.2fHz (pixel density %.1f)\n",
+						closestMode.w, closestMode.h, closestMode.refresh_rate, closestMode.pixel_density );
+				}
+				else
+				{
+					ri.Printf( PRINT_ALL, "No fullscreen mode close to %dx%d, using desktop fullscreen: %s\n",
+						glConfig.vidWidth, glConfig.vidHeight, SDL_GetError( ) );
+				}
 			}
 
-			desiredMode.w = glConfig.vidWidth;
-			desiredMode.h = glConfig.vidHeight;
-			desiredMode.refresh_rate = glConfig.displayFrequency = ri.Cvar_VariableIntegerValue( "r_displayRefresh" );
-
-			if( !SDL_SetWindowFullscreenMode( SDL_window, &desiredMode ) )
+			if( !SDL_SetWindowFullscreenMode( SDL_window, fullscreenMode ) )
 			{
 				ri.Printf( PRINT_DEVELOPER, "SDL_SetWindowFullscreenMode failed: %s\n", SDL_GetError( ) );
 				continue;
@@ -830,6 +850,24 @@ static int GLimp_SetMode(int mode, qboolean fullscreen, qboolean noborder, qbool
 	}
 
 	SDL_ShowWindow( SDL_window );
+
+	// Render at the window's real pixel size, which differs from the
+	// requested size in points on high density displays
+	{
+		int pixelWidth = 0, pixelHeight = 0;
+
+		SDL_SyncWindow( SDL_window );
+		if( SDL_GetWindowSizeInPixels( SDL_window, &pixelWidth, &pixelHeight ) &&
+			pixelWidth > 0 && pixelHeight > 0 &&
+			( pixelWidth != glConfig.vidWidth || pixelHeight != glConfig.vidHeight ) )
+		{
+			ri.Printf( PRINT_ALL, "Window is %dx%d points, rendering at %dx%d pixels\n",
+				glConfig.vidWidth, glConfig.vidHeight, pixelWidth, pixelHeight );
+			glConfig.vidWidth = pixelWidth;
+			glConfig.vidHeight = pixelHeight;
+			glConfig.windowAspect = (float)pixelWidth / (float)pixelHeight;
+		}
+	}
 
 	GLimp_DetectAvailableModes();
 
@@ -1088,6 +1126,7 @@ void GLimp_Init( qboolean fixedFunction )
 	r_sdlDriver = ri.Cvar_Get( "r_sdlDriver", "", CVAR_ROM );
 	r_allowResize = ri.Cvar_Get( "r_allowResize", "0", CVAR_ARCHIVE | CVAR_LATCH );
 	r_centerWindow = ri.Cvar_Get( "r_centerWindow", "0", CVAR_ARCHIVE | CVAR_LATCH );
+	r_highDPI = ri.Cvar_Get( "r_highDPI", "1", CVAR_ARCHIVE | CVAR_LATCH );
 	r_preferOpenGLES = ri.Cvar_Get( "r_preferOpenGLES", "-1", CVAR_ARCHIVE | CVAR_LATCH );
 
 	if( ri.Cvar_VariableIntegerValue( "com_abnormalExit" ) )

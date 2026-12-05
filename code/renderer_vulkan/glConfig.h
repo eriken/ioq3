@@ -30,6 +30,7 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 
 
 void R_SetWinMode(int mode, unsigned int w, unsigned int h, unsigned int hz);
+void R_SetWinPixelSize(int w, int h);
 void R_glConfigInit(void);
 void R_glConfigClear(void);
 void R_GetWinResolution(int* w, int* h);

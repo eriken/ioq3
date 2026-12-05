@@ -47,6 +47,9 @@ static SDL_Window* window_sdl = NULL;
 // TODO: multi display support
 static cvar_t* r_displayIndex;
 
+// render at the display's full pixel density (Retina); shared with the GL renderers
+static cvar_t* r_highDPI;
+
 
 /*
  * SDL3 identifies displays by SDL_DisplayID rather than by index: map
@@ -172,6 +175,10 @@ static int VKimp_SetMode(int mode, qboolean fullscreen)
 	if ( r_allowResize->integer )
 		flags |= SDL_WINDOW_RESIZABLE;
 
+	// mode sizes are in screen points; see R_SetWinPixelSize
+	if ( r_highDPI->integer )
+		flags |= SDL_WINDOW_HIGH_PIXEL_DENSITY;
+
 
 	ri.Printf(PRINT_ALL,  "\n...VKimp_SetMode()...\n");
 
@@ -223,8 +230,14 @@ static int VKimp_SetMode(int mode, qboolean fullscreen)
 
 	if( window_sdl )
     {
+        int pixelWidth = 0, pixelHeight = 0;
+
         if( !fullscreen )
             SDL_SetWindowPosition( window_sdl, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED );
+
+        SDL_SyncWindow( window_sdl );
+        if( SDL_GetWindowSizeInPixels( window_sdl, &pixelWidth, &pixelHeight ) )
+            R_SetWinPixelSize( pixelWidth, pixelHeight );
 
         VKimp_DetectAvailableModes();
         return 0;
@@ -287,6 +300,7 @@ void vk_createWindow(void)
 		SDL_VERSIONNUM_MAJOR(v), SDL_VERSIONNUM_MINOR(v), SDL_VERSIONNUM_MICRO(v));
 
 	r_displayIndex = ri.Cvar_Get( "r_displayIndex", "0", CVAR_ARCHIVE | CVAR_LATCH );
+	r_highDPI = ri.Cvar_Get( "r_highDPI", "1", CVAR_ARCHIVE | CVAR_LATCH );
 
 	SDL_Surface* icon = SDL_CreateSurfaceFrom(
 			CLIENT_WINDOW_ICON.width,

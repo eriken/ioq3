@@ -378,6 +378,9 @@ the above locations, if desired.
   net_mcastiface                    - outgoing interface to use for scan
 
   r_allowResize                     - make window resizable
+  r_highDPI                         - render at the display's full pixel
+                                      density (e.g. Retina); window sizes are
+                                      in screen points (default 1)
   r_ext_texture_filter_anisotropic  - anisotropic texture filtering
   r_zProj                           - distance of observer camera to projection
                                       plane in quake3 standard units

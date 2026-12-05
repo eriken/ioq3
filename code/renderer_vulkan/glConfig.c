@@ -138,6 +138,22 @@ void R_SetWinMode(int mode, unsigned int width, unsigned int height, unsigned in
         mode, glConfig.vidWidth, glConfig.vidHeight, glConfig.displayFrequency);
 }
 
+/*
+ * The window's real size in pixels, once it exists: bigger than the mode's
+ * size in points on a high density (Retina) display.
+ */
+void R_SetWinPixelSize(int w, int h)
+{
+    if (w > 0 && h > 0 && (w != glConfig.vidWidth || h != glConfig.vidHeight))
+    {
+        ri.Printf(PRINT_ALL, " Window is %d x %d points, rendering at %d x %d pixels\n",
+            glConfig.vidWidth, glConfig.vidHeight, w, h);
+        glConfig.vidWidth = w;
+        glConfig.vidHeight = h;
+        glConfig.windowAspect = (float)w / (float)h;
+    }
+}
+
 void R_GetWinResolution(int* w, int* h)
 {
     *w = glConfig.vidWidth;

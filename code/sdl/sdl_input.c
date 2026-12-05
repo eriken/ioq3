@@ -1182,10 +1182,20 @@ static void IN_ProcessEvents( void )
 						break;
 					}
 
-					// check if size actually changed
-					if( cls.glconfig.vidWidth == width && cls.glconfig.vidHeight == height )
+					// check if size actually changed: the event is in points,
+					// but vidWidth/vidHeight are the (possibly high density)
+					// pixel size, so compare against the window's pixel size
 					{
-						break;
+						int pixelWidth = width, pixelHeight = height;
+						SDL_Window *window = SDL_GetWindowFromID( e.window.windowID );
+
+						if( window )
+							SDL_GetWindowSizeInPixels( window, &pixelWidth, &pixelHeight );
+
+						if( cls.glconfig.vidWidth == pixelWidth && cls.glconfig.vidHeight == pixelHeight )
+						{
+							break;
+						}
 					}
 
 					Cvar_SetValue( "r_customwidth", width );
