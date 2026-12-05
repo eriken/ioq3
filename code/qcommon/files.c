@@ -1380,28 +1380,76 @@ long FS_FOpenFileRead(const char *filename, fileHandle_t *file, qboolean uniqueF
 
 /*
 =================
+FS_FindVMInDir
+
+Look for a DLL (if enabled) or QVM in a directory searchpath.
+=================
+*/
+static int FS_FindVMInDir(searchpath_t *search, char *found, int foundlen,
+	const char *name, const char *qvmName, int enableDll)
+{
+	directory_t *dir = search->dir;
+	char *netpath;
+
+	if(enableDll)
+	{
+		// The original Q3 put the architecture in the library name; in case
+		// we're loading an old binary only mod, fallback on this format if
+		// the architecture-less library doesn't exist
+		const char *dllNameFormats[] =
+		{
+			"%s" DLL_EXT,
+			"%s" ARCH_STRING DLL_EXT
+		};
+
+		for(int i = 0; i < ARRAY_LEN(dllNameFormats); i++)
+		{
+			char dllName[MAX_OSPATH];
+			Com_sprintf(dllName, sizeof(dllName), dllNameFormats[i], name);
+			netpath = FS_BuildOSPath(dir->path, dir->gamedir, dllName);
+
+			if(FS_FileInPathExists(netpath))
+			{
+				Q_strncpyz(found, netpath, foundlen);
+				return VMI_NATIVE;
+			}
+		}
+	}
+
+	if(FS_FOpenFileReadDir(qvmName, search, NULL, qfalse, qfalse) > 0)
+		return VMI_COMPILED;
+
+	return -1;
+}
+
+/*
+=================
 FS_FindVM
 
-Find a suitable VM file in search path order.
+Find a suitable VM file.
 
-In each searchpath try:
+When not on a pure server, loose modules in a directory searchpath (such as
+the ones built with this engine, installed next to the game) are tried first,
+in search path order, so they win over the QVMs inside pk3 files. In each
+directory try:
  - open DLL file if DLL loading enabled
  - open QVM file
+Then the QVMs inside pk3 files are tried in search path order (on a pure
+server only these are used).
 
 Enable search for DLL by setting enableDll to FSVM_ENABLEDLL
 
 write found DLL or QVM to "found" and return VMI_NATIVE if DLL, VMI_COMPILED if QVM
-Return the searchpath in "startSearch".
+Return the searchpath in "startSearch"; pass it back in to find the next
+candidate if loading this one fails.
 =================
 */
-
 int FS_FindVM(void **startSearch, char *found, int foundlen, const char *name, int enableDll)
 {
 	searchpath_t *search, *lastSearch;
-	directory_t *dir;
 	pack_t *pack;
 	char qvmName[MAX_OSPATH];
-	char *netpath;
+	int type;
 
 	if(!fs_searchpaths)
 		Com_Error(ERR_FATAL, "Filesystem call made without initialization");
@@ -1409,75 +1457,54 @@ int FS_FindVM(void **startSearch, char *found, int foundlen, const char *name, i
 	Com_sprintf(qvmName, sizeof(qvmName), "vm/%s.qvm", name);
 
 	lastSearch = *startSearch;
-	if(*startSearch == NULL)
-		search = fs_searchpaths;
-	else
-		search = lastSearch->next;
 
-	while(search)
+	if(!fs_numServerPaks && (!lastSearch || lastSearch->dir))
 	{
-		if(search->dir && !fs_numServerPaks)
+		// first pass: directories only
+		for(search = lastSearch ? lastSearch->next : fs_searchpaths; search; search = search->next)
 		{
-			dir = search->dir;
+			if(!search->dir)
+				continue;
 
-			if(enableDll)
-			{
-				// The original Q3 put the architecture in the library name; in case
-				// we're loading an old binary only mod, fallback on this format if
-				// the architecture-less library doesn't exist
-				const char *dllNameFormats[] =
-				{
-					"%s" DLL_EXT,
-					"%s" ARCH_STRING DLL_EXT
-				};
-
-				for(int i = 0; i < ARRAY_LEN(dllNameFormats); i++)
-				{
-					char dllName[MAX_OSPATH];
-					Com_sprintf(dllName, sizeof(dllName), dllNameFormats[i], name);
-					netpath = FS_BuildOSPath(dir->path, dir->gamedir, dllName);
-
-					if(FS_FileInPathExists(netpath))
-					{
-						Q_strncpyz(found, netpath, foundlen);
-						*startSearch = search;
-
-						return VMI_NATIVE;
-					}
-				}
-			}
-
-			if(FS_FOpenFileReadDir(qvmName, search, NULL, qfalse, qfalse) > 0)
+			type = FS_FindVMInDir(search, found, foundlen, name, qvmName, enableDll);
+			if(type >= 0)
 			{
 				*startSearch = search;
-				return VMI_COMPILED;
-			}
-		}
-		else if(search->pack)
-		{
-			pack = search->pack;
-
-			if(lastSearch && lastSearch->pack)
-			{
-				// make sure we only try loading one VM file per game dir
-				// i.e. if VM from pak7.pk3 fails we won't try one from pak6.pk3
-
-				if(!FS_FilenameCompare(lastSearch->pack->pakPathname, pack->pakPathname))
-				{
-					search = search->next;
-					continue;
-				}
-			}
-
-			if(FS_FOpenFileReadDir(qvmName, search, NULL, qfalse, qfalse) > 0)
-			{
-				*startSearch = search;
-
-				return VMI_COMPILED;
+				return type;
 			}
 		}
 
-		search = search->next;
+		// no directory had it; go on to the pk3 files from the start
+		lastSearch = NULL;
+		search = fs_searchpaths;
+	}
+	else if(lastSearch)
+		search = lastSearch->next;
+	else
+		search = fs_searchpaths;
+
+	// second pass: pk3 files only
+	for(; search; search = search->next)
+	{
+		if(!search->pack)
+			continue;
+
+		pack = search->pack;
+
+		if(lastSearch && lastSearch->pack)
+		{
+			// make sure we only try loading one VM file per game dir
+			// i.e. if VM from pak7.pk3 fails we won't try one from pak6.pk3
+
+			if(!FS_FilenameCompare(lastSearch->pack->pakPathname, pack->pakPathname))
+				continue;
+		}
+
+		if(FS_FOpenFileReadDir(qvmName, search, NULL, qfalse, qfalse) > 0)
+		{
+			*startSearch = search;
+			return VMI_COMPILED;
+		}
 	}
 
 	return -1;

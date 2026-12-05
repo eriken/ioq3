@@ -1237,6 +1237,15 @@ static void SV_VerifyPaks_f( client_t *cl ) {
 	const char *pPaks, *pArg;
 	qboolean bGood = qtrue;
 
+	// the local client of a listen server shares our filesystem, so there
+	// is nothing to verify; it may run the loose cgame and ui modules that
+	// were built with this engine instead of the ones in the pk3 files
+	if ( cl->netchan.remoteAddress.type == NA_LOOPBACK ) {
+		cl->gotCP = qtrue;
+		cl->pureAuthentic = 1;
+		return;
+	}
+
 	// if we are pure, we "expect" the client to load certain things from 
 	// certain pk3 files, namely we want the client to have loaded the
 	// ui and cgame that we think should be loaded based on the pure setting

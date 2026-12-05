@@ -38,6 +38,10 @@ Some of the major features currently implemented are:
   * PNG support
   * Vulkan renderer (from vkQuake3), on macOS through bundled MoltenVK
   * console scaling with con_scale
+  * The game modules built with this engine (the ui, cgame and qagame .qvm or
+    library files next to the game) are used instead of the ones in the
+    pk3 files, offline, in local games and on servers without sv_pure;
+    pure servers still get the pk3 modules
   * Many, many bug fixes
 
 The map editor and associated compiling tools are not included. We suggest you

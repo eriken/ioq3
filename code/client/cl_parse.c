@@ -376,10 +376,16 @@ void CL_SystemInfoChanged( void ) {
 		Cvar_SetCheatState();
 	}
 
-	// check pure server string
-	s = Info_ValueForKey( systemInfo, "sv_paks" );
-	t = Info_ValueForKey( systemInfo, "sv_pakNames" );
-	FS_PureServerSetLoadedPaks( s, t );
+	// check pure server string; a local listen server shares our filesystem,
+	// so don't restrict it (this lets local games use the loose cgame and ui
+	// modules built with this engine instead of the ones in the pk3 files)
+	if ( clc.serverAddress.type == NA_LOOPBACK ) {
+		FS_PureServerSetLoadedPaks( "", "" );
+	} else {
+		s = Info_ValueForKey( systemInfo, "sv_paks" );
+		t = Info_ValueForKey( systemInfo, "sv_pakNames" );
+		FS_PureServerSetLoadedPaks( s, t );
+	}
 
 	s = Info_ValueForKey( systemInfo, "sv_referencedPaks" );
 	t = Info_ValueForKey( systemInfo, "sv_referencedPakNames" );
@@ -432,7 +438,7 @@ void CL_SystemInfoChanged( void ) {
 	if ( !gameSet && *Cvar_VariableString("fs_game") ) {
 		Cvar_Set( "fs_game", "" );
 	}
-	cl_connectedToPureServer = Cvar_VariableValue( "sv_pure" );
+	cl_connectedToPureServer = clc.serverAddress.type != NA_LOOPBACK && Cvar_VariableValue( "sv_pure" );
 }
 
 /*

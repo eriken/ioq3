@@ -248,7 +248,6 @@ GRAPHICS OPTIONS MENU
 #define ID_SOUND		108
 #define ID_NETWORK		109
 #define ID_RATIO		110
-#define ID_RENDERER		111
 
 typedef struct {
 	menuframework_s	menu;
@@ -269,9 +268,6 @@ typedef struct {
 	menuslider_s	tq;
 	menulist_s  	fs;
 	menulist_s  	lighting;
-	menulist_s  	allow_extensions;
-	menulist_s  	texturebits;
-	menulist_s  	colordepth;
 	menulist_s  	geometry;
 	menulist_s  	filter;
 	menutext_s		driverinfo;
@@ -286,12 +282,8 @@ typedef struct
 	qboolean fullscreen;
 	int tq;
 	int lighting;
-	int colordepth;
-	int texturebits;
 	int geometry;
 	int filter;
-	qboolean extensions;
-	int renderer;	// not part of the quality presets
 } InitialVideoOptions_s;
 
 static InitialVideoOptions_s	s_ivo;
@@ -300,22 +292,22 @@ static graphicsoptions_t		s_graphicsoptions;
 static InitialVideoOptions_s s_ivo_templates[] =
 {
 	{
-		6, qtrue, 3, 0, 2, 2, 2, 1, qtrue
+		6, qtrue, 3, 0, 2, 1
 	},
 	{
-		4, qtrue, 2, 0, 2, 2, 1, 1, qtrue	// JDC: this was tq 3
+		4, qtrue, 2, 0, 1, 1	// JDC: this was tq 3
 	},
 	{
-		3, qtrue, 2, 0, 0, 0, 1, 0, qtrue
+		3, qtrue, 2, 0, 1, 0
 	},
 	{
-		2, qtrue, 1, 0, 1, 0, 0, 0, qtrue
+		2, qtrue, 1, 0, 0, 0
 	},
 	{
-		2, qtrue, 1, 1, 1, 0, 0, 0, qtrue
+		2, qtrue, 1, 1, 0, 0
 	},
 	{
-		3, qtrue, 1, 0, 0, 0, 1, 0, qtrue
+		3, qtrue, 1, 0, 1, 0
 	}
 };
 
@@ -363,81 +355,6 @@ static char currentResolution[ 20 ];
 
 static const char** resolutions = builtinResolutions;
 static qboolean resolutionsDetected = qfalse;
-
-#define MAX_RENDERERS	8
-
-typedef struct {
-	char	cvarName[32];		// e.g. "opengl1", "opengl2", "vulkan"
-	char	displayName[32];	// e.g. "OpenGL 1", "OpenGL 2", "Vulkan"
-} rendererInfo_t;
-
-static rendererInfo_t	detectedRenderers[MAX_RENDERERS];
-static const char*		rendererDisplayNames[MAX_RENDERERS + 1];	// NULL terminated
-static int				numDetectedRenderers;
-
-/*
-=================
-GraphicsOptions_DetectRenderers
-
-Parses cl_availableRenderers cvar and builds the renderer list.
-Maps cvar names to display names.
-=================
-*/
-static void GraphicsOptions_DetectRenderers( void )
-{
-	char	buf[MAX_STRING_CHARS];
-	char	*p, *token;
-	int		i;
-
-	numDetectedRenderers = 0;
-	memset( detectedRenderers, 0, sizeof( detectedRenderers ) );
-
-	trap_Cvar_VariableStringBuffer( "cl_availableRenderers", buf, sizeof( buf ) );
-
-	if ( !buf[0] ) {
-		// fallback: if cvar is empty, use current renderer
-		trap_Cvar_VariableStringBuffer( "cl_renderer", buf, sizeof( buf ) );
-		if ( !buf[0] ) {
-			Q_strncpyz( buf, "vulkan", sizeof( buf ) );
-		}
-	}
-
-	p = buf;
-	while ( numDetectedRenderers < MAX_RENDERERS ) {
-		// skip whitespace
-		while ( *p == ' ' )
-			p++;
-		if ( !*p )
-			break;
-
-		token = p;
-		while ( *p && *p != ' ' )
-			p++;
-		if ( *p ) {
-			*p++ = '\0';
-		}
-
-		i = numDetectedRenderers;
-		Q_strncpyz( detectedRenderers[i].cvarName, token, sizeof( detectedRenderers[i].cvarName ) );
-
-		// map cvar name to display name
-		if ( !Q_stricmp( token, "opengl1" ) ) {
-			Q_strncpyz( detectedRenderers[i].displayName, "OpenGL 1", sizeof( detectedRenderers[i].displayName ) );
-		} else if ( !Q_stricmp( token, "opengl2" ) ) {
-			Q_strncpyz( detectedRenderers[i].displayName, "OpenGL 2", sizeof( detectedRenderers[i].displayName ) );
-		} else if ( !Q_stricmp( token, "vulkan" ) ) {
-			Q_strncpyz( detectedRenderers[i].displayName, "Vulkan", sizeof( detectedRenderers[i].displayName ) );
-		} else {
-			// unknown renderer, use cvar name as display name
-			Q_strncpyz( detectedRenderers[i].displayName, token, sizeof( detectedRenderers[i].displayName ) );
-		}
-
-		rendererDisplayNames[numDetectedRenderers] = detectedRenderers[i].displayName;
-		numDetectedRenderers++;
-	}
-
-	rendererDisplayNames[numDetectedRenderers] = NULL;
-}
 
 /*
 =================
@@ -545,16 +462,12 @@ GraphicsOptions_GetInitialVideo
 */
 static void GraphicsOptions_GetInitialVideo( void )
 {
-	s_ivo.colordepth  = s_graphicsoptions.colordepth.curvalue;
-	s_ivo.renderer    = s_graphicsoptions.renderer.curvalue;
 	s_ivo.mode        = s_graphicsoptions.mode.curvalue;
 	s_ivo.fullscreen  = s_graphicsoptions.fs.curvalue;
-	s_ivo.extensions  = s_graphicsoptions.allow_extensions.curvalue;
 	s_ivo.tq          = s_graphicsoptions.tq.curvalue;
 	s_ivo.lighting    = s_graphicsoptions.lighting.curvalue;
 	s_ivo.geometry    = s_graphicsoptions.geometry.curvalue;
 	s_ivo.filter      = s_graphicsoptions.filter.curvalue;
-	s_ivo.texturebits = s_graphicsoptions.texturebits.curvalue;
 }
 
 /*
@@ -612,8 +525,6 @@ static void GraphicsOptions_CheckConfig( void )
 
 	for ( i = 0; i < NUM_IVO_TEMPLATES-1; i++ )
 	{
-		if ( s_ivo_templates[i].colordepth != s_graphicsoptions.colordepth.curvalue )
-			continue;
 		if ( GraphicsOptions_FindDetectedResolution(s_ivo_templates[i].mode) != s_graphicsoptions.mode.curvalue )
 			continue;
 		if ( s_ivo_templates[i].fullscreen != s_graphicsoptions.fs.curvalue )
@@ -626,8 +537,6 @@ static void GraphicsOptions_CheckConfig( void )
 			continue;
 		if ( s_ivo_templates[i].filter != s_graphicsoptions.filter.curvalue )
 			continue;
-//		if ( s_ivo_templates[i].texturebits != s_graphicsoptions.texturebits.curvalue )
-//			continue;
 		s_graphicsoptions.list.curvalue = i;
 		return;
 	}
@@ -643,45 +552,6 @@ GraphicsOptions_UpdateMenuItems
 */
 static void GraphicsOptions_UpdateMenuItems( void )
 {
-	int rendererIdx = s_graphicsoptions.renderer.curvalue;
-	qboolean isOpenGL = qtrue;
-
-	// determine if selected renderer is OpenGL-based
-	if ( rendererIdx >= 0 && rendererIdx < numDetectedRenderers ) {
-		if ( Q_stricmp( detectedRenderers[rendererIdx].cvarName, "opengl1" ) != 0 &&
-			 Q_stricmp( detectedRenderers[rendererIdx].cvarName, "opengl2" ) != 0 ) {
-			isOpenGL = qfalse;
-		}
-	}
-
-	// GL Extensions only means something to the OpenGL renderers
-	if ( !isOpenGL )
-	{
-		s_graphicsoptions.allow_extensions.generic.flags |= QMF_HIDDEN|QMF_INACTIVE;
-	}
-	else
-	{
-		s_graphicsoptions.allow_extensions.generic.flags &= ~(QMF_HIDDEN|QMF_INACTIVE);
-	}
-
-	if ( s_graphicsoptions.fs.curvalue == 0 )
-	{
-		s_graphicsoptions.colordepth.curvalue = 0;
-		s_graphicsoptions.colordepth.generic.flags |= QMF_GRAYED;
-	}
-	else
-	{
-		s_graphicsoptions.colordepth.generic.flags &= ~QMF_GRAYED;
-	}
-
-	if ( s_graphicsoptions.allow_extensions.curvalue == 0 )
-	{
-		if ( s_graphicsoptions.texturebits.curvalue == 0 )
-		{
-			s_graphicsoptions.texturebits.curvalue = 1;
-		}
-	}
-
 	s_graphicsoptions.apply.generic.flags |= QMF_HIDDEN|QMF_INACTIVE;
 
 	if ( s_ivo.mode != s_graphicsoptions.mode.curvalue )
@@ -692,27 +562,11 @@ static void GraphicsOptions_UpdateMenuItems( void )
 	{
 		s_graphicsoptions.apply.generic.flags &= ~(QMF_HIDDEN|QMF_INACTIVE);
 	}
-	if ( s_ivo.extensions != s_graphicsoptions.allow_extensions.curvalue )
-	{
-		s_graphicsoptions.apply.generic.flags &= ~(QMF_HIDDEN|QMF_INACTIVE);
-	}
 	if ( s_ivo.tq != s_graphicsoptions.tq.curvalue )
 	{
 		s_graphicsoptions.apply.generic.flags &= ~(QMF_HIDDEN|QMF_INACTIVE);
 	}
 	if ( s_ivo.lighting != s_graphicsoptions.lighting.curvalue )
-	{
-		s_graphicsoptions.apply.generic.flags &= ~(QMF_HIDDEN|QMF_INACTIVE);
-	}
-	if ( s_ivo.colordepth != s_graphicsoptions.colordepth.curvalue )
-	{
-		s_graphicsoptions.apply.generic.flags &= ~(QMF_HIDDEN|QMF_INACTIVE);
-	}
-	if ( s_ivo.renderer != s_graphicsoptions.renderer.curvalue )
-	{
-		s_graphicsoptions.apply.generic.flags &= ~(QMF_HIDDEN|QMF_INACTIVE);
-	}
-	if ( s_ivo.texturebits != s_graphicsoptions.texturebits.curvalue )
 	{
 		s_graphicsoptions.apply.generic.flags &= ~(QMF_HIDDEN|QMF_INACTIVE);
 	}
@@ -738,26 +592,7 @@ static void GraphicsOptions_ApplyChanges( void *unused, int notification )
 	if (notification != QM_ACTIVATED)
 		return;
 
-	switch ( s_graphicsoptions.texturebits.curvalue  )
-	{
-	case 0:
-		trap_Cvar_SetValue( "r_texturebits", 0 );
-		break;
-	case 1:
-		trap_Cvar_SetValue( "r_texturebits", 16 );
-		break;
-	case 2:
-		trap_Cvar_SetValue( "r_texturebits", 32 );
-		break;
-	}
 	trap_Cvar_SetValue( "r_picmip", 3 - s_graphicsoptions.tq.curvalue );
-	trap_Cvar_SetValue( "r_allowExtensions", s_graphicsoptions.allow_extensions.curvalue );
-
-	if ( s_graphicsoptions.renderer.curvalue >= 0 &&
-		 s_graphicsoptions.renderer.curvalue < numDetectedRenderers )
-	{
-		trap_Cvar_Set( "cl_renderer", detectedRenderers[s_graphicsoptions.renderer.curvalue].cvarName );
-	}
 
 	if( resolutionsDetected )
 	{
@@ -785,24 +620,6 @@ static void GraphicsOptions_ApplyChanges( void *unused, int notification )
 		trap_Cvar_SetValue( "r_mode", s_graphicsoptions.mode.curvalue );
 
 	trap_Cvar_SetValue( "r_fullscreen", s_graphicsoptions.fs.curvalue );
-	switch ( s_graphicsoptions.colordepth.curvalue )
-	{
-	case 0:
-		trap_Cvar_SetValue( "r_colorbits", 0 );
-		trap_Cvar_SetValue( "r_depthbits", 0 );
-		trap_Cvar_Reset( "r_stencilbits" );
-		break;
-	case 1:
-		trap_Cvar_SetValue( "r_colorbits", 16 );
-		trap_Cvar_SetValue( "r_depthbits", 16 );
-		trap_Cvar_SetValue( "r_stencilbits", 0 );
-		break;
-	case 2:
-		trap_Cvar_SetValue( "r_colorbits", 32 );
-		trap_Cvar_SetValue( "r_depthbits", 24 );
-		trap_Cvar_SetValue( "r_stencilbits", 8 );
-		break;
-	}
 	trap_Cvar_SetValue( "r_vertexLight", s_graphicsoptions.lighting.curvalue );
 
 	if ( s_graphicsoptions.geometry.curvalue == 2 )
@@ -864,8 +681,6 @@ static void GraphicsOptions_Event( void* ptr, int event ) {
 			resToRatio[ s_graphicsoptions.mode.curvalue ];
 		s_graphicsoptions.tq.curvalue          = ivo->tq;
 		s_graphicsoptions.lighting.curvalue    = ivo->lighting;
-		s_graphicsoptions.colordepth.curvalue  = ivo->colordepth;
-		s_graphicsoptions.texturebits.curvalue = ivo->texturebits;
 		s_graphicsoptions.geometry.curvalue    = ivo->geometry;
 		s_graphicsoptions.filter.curvalue      = ivo->filter;
 		s_graphicsoptions.fs.curvalue          = ivo->fullscreen;
@@ -873,9 +688,6 @@ static void GraphicsOptions_Event( void* ptr, int event ) {
 
 	case ID_DRIVERINFO:
 		UI_DriverInfo_Menu();
-		break;
-
-	case ID_RENDERER:
 		break;
 
 	case ID_BACK2:
@@ -969,7 +781,6 @@ static void GraphicsOptions_SetMenuItems( void )
 	s_graphicsoptions.ratio.curvalue =
 		resToRatio[ s_graphicsoptions.mode.curvalue ];
 	s_graphicsoptions.fs.curvalue = trap_Cvar_VariableValue("r_fullscreen");
-	s_graphicsoptions.allow_extensions.curvalue = trap_Cvar_VariableValue("r_allowExtensions");
 	s_graphicsoptions.tq.curvalue = 3-trap_Cvar_VariableValue( "r_picmip");
 	if ( s_graphicsoptions.tq.curvalue < 0 )
 	{
@@ -981,20 +792,6 @@ static void GraphicsOptions_SetMenuItems( void )
 	}
 
 	s_graphicsoptions.lighting.curvalue = trap_Cvar_VariableValue( "r_vertexLight" ) != 0;
-	switch ( ( int ) trap_Cvar_VariableValue( "r_texturebits" ) )
-	{
-	default:
-	case 0:
-		s_graphicsoptions.texturebits.curvalue = 0;
-		break;
-	case 16:
-		s_graphicsoptions.texturebits.curvalue = 1;
-		break;
-	case 32:
-		s_graphicsoptions.texturebits.curvalue = 2;
-		break;
-	}
-
 	if ( !Q_stricmp( UI_Cvar_VariableString( "r_textureMode" ), "GL_LINEAR_MIPMAP_NEAREST" ) )
 	{
 		s_graphicsoptions.filter.curvalue = 0;
@@ -1019,39 +816,6 @@ static void GraphicsOptions_SetMenuItems( void )
 	{
 		s_graphicsoptions.geometry.curvalue = 2;
 	}
-
-	switch ( ( int ) trap_Cvar_VariableValue( "r_colorbits" ) )
-	{
-	default:
-	case 0:
-		s_graphicsoptions.colordepth.curvalue = 0;
-		break;
-	case 16:
-		s_graphicsoptions.colordepth.curvalue = 1;
-		break;
-	case 32:
-		s_graphicsoptions.colordepth.curvalue = 2;
-		break;
-	}
-
-	if ( s_graphicsoptions.fs.curvalue == 0 )
-	{
-		s_graphicsoptions.colordepth.curvalue = 0;
-	}
-
-	// set renderer from cl_renderer cvar
-	{
-		char buf[MAX_STRING_CHARS];
-		int i;
-		trap_Cvar_VariableStringBuffer( "cl_renderer", buf, sizeof( buf ) );
-		s_graphicsoptions.renderer.curvalue = 0;
-		for ( i = 0; i < numDetectedRenderers; i++ ) {
-			if ( !Q_stricmp( buf, detectedRenderers[i].cvarName ) ) {
-				s_graphicsoptions.renderer.curvalue = i;
-				break;
-			}
-		}
-	}
 }
 
 /*
@@ -1061,14 +825,6 @@ GraphicsOptions_MenuInit
 */
 void GraphicsOptions_MenuInit( void )
 {
-	static const char *tq_names[] =
-	{
-		"Default",
-		"16 bit",
-		"32 bit",
-		NULL
-	};
-
 	static const char *s_graphics_options_names[] =
 	{
 		"Very High Quality",
@@ -1087,14 +843,6 @@ void GraphicsOptions_MenuInit( void )
 		NULL
 	};
 
-	static const char *colordepth_names[] =
-	{
-		"Default",
-		"16 bit",
-		"32 bit",
-		NULL
-	};
-
 	static const char *filter_names[] =
 	{
 		"Bilinear",
@@ -1106,6 +854,11 @@ void GraphicsOptions_MenuInit( void )
 		"Low",
 		"Medium",
 		"High",
+		NULL
+	};
+	static const char *renderer_names[] =
+	{
+		"Vulkan",
 		NULL
 	};
 	static const char *enabled_names[] =
@@ -1122,7 +875,6 @@ void GraphicsOptions_MenuInit( void )
 
 	GraphicsOptions_GetResolutions();
 	GraphicsOptions_GetAspectRatios();
-	GraphicsOptions_DetectRenderers();
 	
 	GraphicsOptions_Cache();
 
@@ -1193,7 +945,7 @@ void GraphicsOptions_MenuInit( void )
 	s_graphicsoptions.network.style				= UI_RIGHT;
 	s_graphicsoptions.network.color				= color_red;
 
-	y = 240 - 7 * (BIGCHAR_HEIGHT + 2);
+	y = 240 - 6 * (BIGCHAR_HEIGHT + 2);
 	s_graphicsoptions.list.generic.type     = MTYPE_SPINCONTROL;
 	s_graphicsoptions.list.generic.name     = "Graphics Settings:";
 	s_graphicsoptions.list.generic.flags    = QMF_PULSEIFFOCUS|QMF_SMALLFONT;
@@ -1204,24 +956,13 @@ void GraphicsOptions_MenuInit( void )
 	s_graphicsoptions.list.itemnames        = s_graphics_options_names;
 	y += 2 * ( BIGCHAR_HEIGHT + 2 );
 
-	// references/modifies "cl_renderer"
+	// read-only: Vulkan is the only renderer
 	s_graphicsoptions.renderer.generic.type     = MTYPE_SPINCONTROL;
 	s_graphicsoptions.renderer.generic.name     = "Graphics API:";
-	s_graphicsoptions.renderer.generic.flags    = QMF_PULSEIFFOCUS|QMF_SMALLFONT;
+	s_graphicsoptions.renderer.generic.flags    = QMF_SMALLFONT|QMF_INACTIVE;
 	s_graphicsoptions.renderer.generic.x        = 400;
 	s_graphicsoptions.renderer.generic.y        = y;
-	s_graphicsoptions.renderer.generic.callback = GraphicsOptions_Event;
-	s_graphicsoptions.renderer.generic.id       = ID_RENDERER;
-	s_graphicsoptions.renderer.itemnames        = rendererDisplayNames;
-	y += BIGCHAR_HEIGHT+2;
-
-	// references/modifies "r_allowExtensions"
-	s_graphicsoptions.allow_extensions.generic.type     = MTYPE_SPINCONTROL;
-	s_graphicsoptions.allow_extensions.generic.name	    = "GL Extensions:";
-	s_graphicsoptions.allow_extensions.generic.flags	= QMF_PULSEIFFOCUS|QMF_SMALLFONT;
-	s_graphicsoptions.allow_extensions.generic.x	    = 400;
-	s_graphicsoptions.allow_extensions.generic.y	    = y;
-	s_graphicsoptions.allow_extensions.itemnames        = enabled_names;
+	s_graphicsoptions.renderer.itemnames        = renderer_names;
 	y += BIGCHAR_HEIGHT+2;
 
 	s_graphicsoptions.ratio.generic.type     = MTYPE_SPINCONTROL;
@@ -1243,15 +984,6 @@ void GraphicsOptions_MenuInit( void )
 	s_graphicsoptions.mode.itemnames        = resolutions;
 	s_graphicsoptions.mode.generic.callback = GraphicsOptions_Event;
 	s_graphicsoptions.mode.generic.id       = ID_MODE;
-	y += BIGCHAR_HEIGHT+2;
-
-	// references "r_colorbits"
-	s_graphicsoptions.colordepth.generic.type     = MTYPE_SPINCONTROL;
-	s_graphicsoptions.colordepth.generic.name     = "Color Depth:";
-	s_graphicsoptions.colordepth.generic.flags    = QMF_PULSEIFFOCUS|QMF_SMALLFONT;
-	s_graphicsoptions.colordepth.generic.x        = 400;
-	s_graphicsoptions.colordepth.generic.y        = y;
-	s_graphicsoptions.colordepth.itemnames        = colordepth_names;
 	y += BIGCHAR_HEIGHT+2;
 
 	// references/modifies "r_fullscreen"
@@ -1290,15 +1022,6 @@ void GraphicsOptions_MenuInit( void )
 	s_graphicsoptions.tq.minvalue       = 0;
 	s_graphicsoptions.tq.maxvalue       = 3;
 	s_graphicsoptions.tq.generic.callback = GraphicsOptions_TQEvent;
-	y += BIGCHAR_HEIGHT+2;
-
-	// references/modifies "r_textureBits"
-	s_graphicsoptions.texturebits.generic.type  = MTYPE_SPINCONTROL;
-	s_graphicsoptions.texturebits.generic.name	= "Texture Quality:";
-	s_graphicsoptions.texturebits.generic.flags	= QMF_PULSEIFFOCUS|QMF_SMALLFONT;
-	s_graphicsoptions.texturebits.generic.x	    = 400;
-	s_graphicsoptions.texturebits.generic.y	    = y;
-	s_graphicsoptions.texturebits.itemnames     = tq_names;
 	y += BIGCHAR_HEIGHT+2;
 
 	// references/modifies "r_textureMode"
@@ -1352,15 +1075,12 @@ void GraphicsOptions_MenuInit( void )
 
 	Menu_AddItem( &s_graphicsoptions.menu, ( void * ) &s_graphicsoptions.list );
 	Menu_AddItem( &s_graphicsoptions.menu, ( void * ) &s_graphicsoptions.renderer );
-	Menu_AddItem( &s_graphicsoptions.menu, ( void * ) &s_graphicsoptions.allow_extensions );
 	Menu_AddItem( &s_graphicsoptions.menu, ( void * ) &s_graphicsoptions.ratio );
 	Menu_AddItem( &s_graphicsoptions.menu, ( void * ) &s_graphicsoptions.mode );
-	Menu_AddItem( &s_graphicsoptions.menu, ( void * ) &s_graphicsoptions.colordepth );
 	Menu_AddItem( &s_graphicsoptions.menu, ( void * ) &s_graphicsoptions.fs );
 	Menu_AddItem( &s_graphicsoptions.menu, ( void * ) &s_graphicsoptions.lighting );
 	Menu_AddItem( &s_graphicsoptions.menu, ( void * ) &s_graphicsoptions.geometry );
 	Menu_AddItem( &s_graphicsoptions.menu, ( void * ) &s_graphicsoptions.tq );
-	Menu_AddItem( &s_graphicsoptions.menu, ( void * ) &s_graphicsoptions.texturebits );
 	Menu_AddItem( &s_graphicsoptions.menu, ( void * ) &s_graphicsoptions.filter );
 	Menu_AddItem( &s_graphicsoptions.menu, ( void * ) &s_graphicsoptions.driverinfo );
 
