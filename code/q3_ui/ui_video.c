@@ -56,9 +56,7 @@ typedef struct
 	menubitmap_s	back;
 	menubitmap_s	framel;
 	menubitmap_s	framer;
-	char			stringbuff[1024];
-	char*			strings[64];
-	int				numstrings;
+	char			presentMode[64];
 } driverinfo_t;
 
 static driverinfo_t	s_driverinfo;
@@ -88,30 +86,39 @@ DriverInfo_MenuDraw
 */
 static void DriverInfo_MenuDraw( void )
 {
-	int	i;
 	int	y;
 
 	Menu_Draw( &s_driverinfo.menu );
 
-	UI_DrawString( 320, 80, "VENDOR", UI_CENTER|UI_SMALLFONT, color_red );
-	UI_DrawString( 320, 152, "PIXELFORMAT", UI_CENTER|UI_SMALLFONT, color_red );
-	UI_DrawString( 320, 192, "EXTENSIONS", UI_CENTER|UI_SMALLFONT, color_red );
+	// the Vulkan extensions are listed in the console (vkinfo command)
+	y = 144;
+	UI_DrawString( 320, y, "GRAPHICS CARD", UI_CENTER|UI_SMALLFONT, color_red );
+	y += SMALLCHAR_HEIGHT;
+	UI_DrawString( 320, y, uis.glconfig.renderer_string, UI_CENTER|UI_SMALLFONT, text_color_normal );
+	y += SMALLCHAR_HEIGHT;
+	UI_DrawString( 320, y, uis.glconfig.vendor_string, UI_CENTER|UI_SMALLFONT, text_color_normal );
 
-	UI_DrawString( 320, 80+16, uis.glconfig.vendor_string, UI_CENTER|UI_SMALLFONT, text_color_normal );
-	UI_DrawString( 320, 96+16, uis.glconfig.version_string, UI_CENTER|UI_SMALLFONT, text_color_normal );
-	UI_DrawString( 320, 112+16, uis.glconfig.renderer_string, UI_CENTER|UI_SMALLFONT, text_color_normal );
-	UI_DrawString( 320, 152+16, va ("color(%d-bits) Z(%d-bits) stencil(%d-bits)", uis.glconfig.colorBits, uis.glconfig.depthBits, uis.glconfig.stencilBits), UI_CENTER|UI_SMALLFONT, text_color_normal );
+	y += 2 * SMALLCHAR_HEIGHT;
+	UI_DrawString( 320, y, "DRIVER", UI_CENTER|UI_SMALLFONT, color_red );
+	y += SMALLCHAR_HEIGHT;
+	UI_DrawString( 320, y, uis.glconfig.version_string, UI_CENTER|UI_SMALLFONT, text_color_normal );
 
-	// double column
-	y = 192+16;
-	for (i=0; i<s_driverinfo.numstrings/2; i++) {
-		UI_DrawString( 320-4, y, s_driverinfo.strings[i*2], UI_RIGHT|UI_SMALLFONT, text_color_normal );
-		UI_DrawString( 320+4, y, s_driverinfo.strings[i*2+1], UI_LEFT|UI_SMALLFONT, text_color_normal );
+	y += 2 * SMALLCHAR_HEIGHT;
+	UI_DrawString( 320, y, "DISPLAY", UI_CENTER|UI_SMALLFONT, color_red );
+	y += SMALLCHAR_HEIGHT;
+	UI_DrawString( 320, y, va( "%d x %d pixels, %s", uis.glconfig.vidWidth, uis.glconfig.vidHeight,
+		uis.glconfig.isFullscreen ? "fullscreen" : "windowed" ), UI_CENTER|UI_SMALLFONT, text_color_normal );
+	if ( uis.glconfig.displayFrequency ) {
 		y += SMALLCHAR_HEIGHT;
+		UI_DrawString( 320, y, va( "%d Hz", uis.glconfig.displayFrequency ), UI_CENTER|UI_SMALLFONT, text_color_normal );
 	}
 
-	if (s_driverinfo.numstrings & 1)
-		UI_DrawString( 320, y, s_driverinfo.strings[s_driverinfo.numstrings-1], UI_CENTER|UI_SMALLFONT, text_color_normal );
+	if ( s_driverinfo.presentMode[0] ) {
+		y += 2 * SMALLCHAR_HEIGHT;
+		UI_DrawString( 320, y, "PRESENT MODE", UI_CENTER|UI_SMALLFONT, color_red );
+		y += SMALLCHAR_HEIGHT;
+		UI_DrawString( 320, y, s_driverinfo.presentMode, UI_CENTER|UI_SMALLFONT, text_color_normal );
+	}
 }
 
 /*
@@ -139,10 +146,6 @@ UI_DriverInfo_Menu
 */
 static void UI_DriverInfo_Menu( void )
 {
-	char*	eptr;
-	int		i;
-	int		len;
-
 	// zero set all our globals
 	memset( &s_driverinfo, 0 ,sizeof(driverinfo_t) );
 
@@ -185,35 +188,7 @@ static void UI_DriverInfo_Menu( void )
 	s_driverinfo.back.height  		   = 64;
 	s_driverinfo.back.focuspic         = DRIVERINFO_BACK1;
 
-  // TTimo: overflow with particularly long GL extensions (such as the gf3)
-  // https://zerowing.idsoftware.com/bugzilla/show_bug.cgi?id=399
-  // NOTE: could have pushed the size of stringbuff, but the list is already out of the screen
-  // (no matter what your resolution)
-  Q_strncpyz(s_driverinfo.stringbuff, uis.glconfig.extensions_string, 1024);
-
-	// build null terminated extension strings
-	eptr = s_driverinfo.stringbuff;
-	while ( s_driverinfo.numstrings<40 && *eptr )
-	{
-		while ( *eptr && *eptr == ' ' )
-			*eptr++ = '\0';
-
-		// track start of valid string
-		if (*eptr && *eptr != ' ')
-			s_driverinfo.strings[s_driverinfo.numstrings++] = eptr;
-
-		while ( *eptr && *eptr != ' ' )
-			eptr++;
-	}
-
-	// safety length strings for display
-	for (i=0; i<s_driverinfo.numstrings; i++) {
-		len = strlen(s_driverinfo.strings[i]);
-		if (len > 32) {
-			s_driverinfo.strings[i][len-1] = '>';
-			s_driverinfo.strings[i][len]   = '\0';
-		}
-	}
+	trap_Cvar_VariableStringBuffer( "r_presentMode", s_driverinfo.presentMode, sizeof( s_driverinfo.presentMode ) );
 
 	Menu_AddItem( &s_driverinfo.menu, &s_driverinfo.banner );
 	Menu_AddItem( &s_driverinfo.menu, &s_driverinfo.framel );

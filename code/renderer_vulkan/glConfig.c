@@ -121,7 +121,7 @@ void R_SetWinMode(int mode, unsigned int width, unsigned int height, unsigned in
 		glConfig.vidWidth = r_customwidth->integer;
 		glConfig.vidHeight = r_customheight->integer;
 		glConfig.windowAspect = r_customaspect->value;
-        glConfig.displayFrequency = 60;
+        glConfig.displayFrequency = hz;
         glConfig.isFullscreen = 0;
 	} 
     else
@@ -129,10 +129,13 @@ void R_SetWinMode(int mode, unsigned int width, unsigned int height, unsigned in
         glConfig.vidWidth = r_vidModes[mode].width;
         glConfig.vidHeight = r_vidModes[mode].height;
         glConfig.windowAspect = (float)r_vidModes[mode].width / ( r_vidModes[mode].height * r_vidModes[mode].pixelAspect );
-        glConfig.displayFrequency = 60;
+        glConfig.displayFrequency = hz;
         glConfig.isFullscreen = 0;
 
     }
+
+    // r_mode -2 is also used for a desktop-sized window
+    glConfig.isFullscreen = r_fullscreen->integer != 0;
     
 	ri.Printf(PRINT_ALL,  " MODE: %d, %d x %d, refresh rate: %dhz\n",
         mode, glConfig.vidWidth, glConfig.vidHeight, glConfig.displayFrequency);
@@ -249,20 +252,29 @@ static void driverVersionString(const VkPhysicalDeviceProperties *props, char *b
 {
 	uint32_t v = props->driverVersion;
 
+#ifdef __APPLE__
+	// Apple's Vulkan driver is MoltenVK, whose driverVersion is its own
+	// version as major * 10000 + minor * 100 + patch
+	if (props->vendorID == 0x106B)
+	{
+		Com_sprintf(buf, size, "MoltenVK %u.%u.%u", v / 10000, (v / 100) % 100, v % 100);
+	}
+	else
+#endif
 	if (props->vendorID == 0x10DE)
 	{
-		Com_sprintf(buf, size, "%u.%u.%u.%u",
+		Com_sprintf(buf, size, "driver %u.%u.%u.%u",
 			(v >> 22) & 0x3ff, (v >> 14) & 0xff, (v >> 6) & 0xff, v & 0x3f);
 	}
 #ifdef _WIN32
 	else if (props->vendorID == 0x8086)
 	{
-		Com_sprintf(buf, size, "%u.%u", v >> 14, v & 0x3fff);
+		Com_sprintf(buf, size, "driver %u.%u", v >> 14, v & 0x3fff);
 	}
 #endif
 	else
 	{
-		Com_sprintf(buf, size, "%u.%u.%u",
+		Com_sprintf(buf, size, "driver %u.%u.%u",
 			VK_VERSION_MAJOR(v), VK_VERSION_MINOR(v), VK_VERSION_PATCH(v));
 	}
 }
@@ -331,7 +343,7 @@ void vulkanInfo_f( void )
 
 	Q_strncpyz(glConfig.vendor_string, vendorName(props.vendorID), sizeof(glConfig.vendor_string));
 	Q_strncpyz(glConfig.renderer_string, props.deviceName, sizeof(glConfig.renderer_string));
-	Com_sprintf(glConfig.version_string, sizeof(glConfig.version_string), "Vulkan %u.%u.%u, driver %s",
+	Com_sprintf(glConfig.version_string, sizeof(glConfig.version_string), "Vulkan %u.%u.%u, %s",
 		VK_VERSION_MAJOR(props.apiVersion), VK_VERSION_MINOR(props.apiVersion),
 		VK_VERSION_PATCH(props.apiVersion), driverVersion);
 

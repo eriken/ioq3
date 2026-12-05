@@ -183,6 +183,13 @@ void vk_createSwapChain(VkDevice device, VkSurfaceKHR surface, VkSurfaceFormatKH
             image_count = MAX(2u, vk.surface_caps.minImageCount);
         }
 
+        // for the driver info menu
+        ri.Cvar_Get( "r_presentMode", "", CVAR_ROM );
+        ri.Cvar_Set( "r_presentMode",
+            present_mode == VK_PRESENT_MODE_FIFO_KHR ? "FIFO (vsync on)" :
+            present_mode == VK_PRESENT_MODE_MAILBOX_KHR ? "Mailbox (vsync off, no tearing)" :
+            "Immediate (vsync off)" );
+
         // The Spec Say:
         // image_count must <= VkSurfaceCapabilitiesKHR.maxImageCount
         // image_count must >= VkSurfaceCapabilitiesKHR.minImageCount
