@@ -1046,6 +1046,202 @@ const void *RB_ClearDepth(const void *data)
 }
 
 /*
+============================================================================
+
+GAMMA PASS
+
+SDL3 has no hardware gamma ramps. Instead, at the end of each frame the
+back buffer is copied to a texture and drawn back with a small GLSL
+program that applies r_gamma and then the overbright scale, in the same
+order as the hardware gamma ramp the renderer was designed for.
+
+============================================================================
+*/
+
+static GLuint gammaProgram;
+static GLuint gammaVertexShader;
+static GLuint gammaFragmentShader;
+static GLuint gammaTexture;
+static GLint gammaUniformScene;
+static GLint gammaUniformOverbright;
+static GLint gammaUniformInvGamma;
+static int gammaTextureWidth;
+static int gammaTextureHeight;
+
+static const char *gammaVertexSource =
+	"#version 110\n"
+	"void main() {\n"
+	"	gl_Position = gl_Vertex;\n"
+	"	gl_TexCoord[0] = gl_MultiTexCoord0;\n"
+	"}\n";
+
+static const char *gammaFragmentSource =
+	"#version 110\n"
+	"uniform sampler2D u_Scene;\n"
+	"uniform float u_Overbright;\n"
+	"uniform float u_InvGamma;\n"
+	"void main() {\n"
+	"	vec3 color = texture2D(u_Scene, gl_TexCoord[0].st).rgb;\n"
+	"	color = pow(color, vec3(u_InvGamma)) * u_Overbright;\n"
+	"	gl_FragColor = vec4(clamp(color, 0.0, 1.0), 1.0);\n"
+	"}\n";
+
+static GLuint R_CompileGammaShader( GLenum type, const char *source )
+{
+	GLuint shader = qglCreateShader( type );
+	GLint compiled = 0;
+
+	qglShaderSource( shader, 1, &source, NULL );
+	qglCompileShader( shader );
+	qglGetShaderiv( shader, GL_COMPILE_STATUS, &compiled );
+	if ( !compiled ) {
+		char log[1024];
+		qglGetShaderInfoLog( shader, sizeof( log ), NULL, log );
+		ri.Printf( PRINT_WARNING, "WARNING: gamma shader failed to compile: %s\n", log );
+		qglDeleteShader( shader );
+		return 0;
+	}
+
+	return shader;
+}
+
+static void R_AllocGammaTexture( void )
+{
+	GL_SelectTexture( 0 );
+	qglBindTexture( GL_TEXTURE_2D, gammaTexture );
+	glState.currenttextures[0] = gammaTexture;
+
+	qglTexImage2D( GL_TEXTURE_2D, 0, GL_RGB8, glConfig.vidWidth, glConfig.vidHeight, 0, GL_RGB, GL_UNSIGNED_BYTE, NULL );
+	gammaTextureWidth = glConfig.vidWidth;
+	gammaTextureHeight = glConfig.vidHeight;
+}
+
+/*
+=============
+R_InitGammaPass
+=============
+*/
+void R_InitGammaPass( void )
+{
+	GLint linked = 0;
+
+	if ( !tr.gammaInShader ) {
+		return;
+	}
+
+	gammaVertexShader = R_CompileGammaShader( GL_VERTEX_SHADER, gammaVertexSource );
+	gammaFragmentShader = R_CompileGammaShader( GL_FRAGMENT_SHADER, gammaFragmentSource );
+
+	if ( gammaVertexShader && gammaFragmentShader ) {
+		gammaProgram = qglCreateProgram();
+		qglAttachShader( gammaProgram, gammaVertexShader );
+		qglAttachShader( gammaProgram, gammaFragmentShader );
+		qglLinkProgram( gammaProgram );
+		qglGetProgramiv( gammaProgram, GL_LINK_STATUS, &linked );
+	}
+
+	if ( !linked ) {
+		// textures were loaded without gamma, so r_gamma has no effect
+		ri.Printf( PRINT_WARNING, "WARNING: gamma pass unavailable, r_gamma and overbright are disabled\n" );
+		R_ShutdownGammaPass();
+		tr.gammaInShader = qfalse;
+		return;
+	}
+
+	gammaUniformScene = qglGetUniformLocation( gammaProgram, "u_Scene" );
+	gammaUniformOverbright = qglGetUniformLocation( gammaProgram, "u_Overbright" );
+	gammaUniformInvGamma = qglGetUniformLocation( gammaProgram, "u_InvGamma" );
+
+	qglGenTextures( 1, &gammaTexture );
+	R_AllocGammaTexture();
+	qglTexParameterf( GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST );
+	qglTexParameterf( GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST );
+	qglTexParameterf( GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, haveClampToEdge ? GL_CLAMP_TO_EDGE : GL_CLAMP );
+	qglTexParameterf( GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, haveClampToEdge ? GL_CLAMP_TO_EDGE : GL_CLAMP );
+}
+
+/*
+=============
+R_ShutdownGammaPass
+=============
+*/
+void R_ShutdownGammaPass( void )
+{
+	if ( gammaProgram ) {
+		qglDeleteProgram( gammaProgram );
+	}
+	if ( gammaVertexShader ) {
+		qglDeleteShader( gammaVertexShader );
+	}
+	if ( gammaFragmentShader ) {
+		qglDeleteShader( gammaFragmentShader );
+	}
+	if ( gammaTexture ) {
+		qglDeleteTextures( 1, &gammaTexture );
+		if ( glState.currenttextures[0] == gammaTexture ) {
+			glState.currenttextures[0] = 0;
+		}
+	}
+
+	gammaProgram = gammaVertexShader = gammaFragmentShader = gammaTexture = 0;
+	gammaTextureWidth = gammaTextureHeight = 0;
+}
+
+/*
+=============
+RB_GammaPass
+=============
+*/
+static void RB_GammaPass( void )
+{
+	float overbright, invGamma;
+
+	if ( !tr.gammaInShader || !gammaProgram ) {
+		return;
+	}
+
+	overbright = (float)( 1 << tr.overbrightBits );
+	invGamma = 1.0f / Com_Clamp( 0.5f, 3.0f, r_gamma->value );
+	if ( overbright == 1.0f && invGamma == 1.0f ) {
+		return;
+	}
+
+	if ( gammaTextureWidth != glConfig.vidWidth || gammaTextureHeight != glConfig.vidHeight ) {
+		R_AllocGammaTexture();
+	}
+
+	qglViewport( 0, 0, glConfig.vidWidth, glConfig.vidHeight );
+	qglScissor( 0, 0, glConfig.vidWidth, glConfig.vidHeight );
+
+	GL_SelectTexture( 0 );
+	qglBindTexture( GL_TEXTURE_2D, gammaTexture );
+	glState.currenttextures[0] = gammaTexture;
+	qglCopyTexSubImage2D( GL_TEXTURE_2D, 0, 0, 0, 0, 0, glConfig.vidWidth, glConfig.vidHeight );
+
+	GL_State( GLS_DEPTHTEST_DISABLE );
+	GL_Cull( CT_TWO_SIDED );
+
+	qglUseProgram( gammaProgram );
+	qglUniform1i( gammaUniformScene, 0 );
+	qglUniform1f( gammaUniformOverbright, overbright );
+	qglUniform1f( gammaUniformInvGamma, invGamma );
+
+	qglBegin( GL_QUADS );
+	qglTexCoord2f( 0.0f, 0.0f );
+	qglVertex2f( -1.0f, -1.0f );
+	qglTexCoord2f( 1.0f, 0.0f );
+	qglVertex2f( 1.0f, -1.0f );
+	qglTexCoord2f( 1.0f, 1.0f );
+	qglVertex2f( 1.0f, 1.0f );
+	qglTexCoord2f( 0.0f, 1.0f );
+	qglVertex2f( -1.0f, 1.0f );
+	qglEnd();
+
+	qglUseProgram( 0 );
+}
+
+
+/*
 =============
 RB_SwapBuffers
 
@@ -1083,6 +1279,8 @@ const void	*RB_SwapBuffers( const void *data ) {
 		backEnd.pc.c_overDraw += sum;
 		ri.Hunk_FreeTempMemory( stencilReadback );
 	}
+
+	RB_GammaPass();
 
 
 	if ( !glState.finishCalled ) {

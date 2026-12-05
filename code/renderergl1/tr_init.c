@@ -207,6 +207,15 @@ static void InitOpenGL( void )
 		}
 	}
 
+	// SDL3 has no hardware gamma ramps, so when GLSL is available,
+	// gamma and overbright are applied by a pass at the end of each
+	// frame instead. Reporting gamma support keeps the menu brightness
+	// slider enabled and turns overbright lighting back on.
+	tr.gammaInShader = ( qglCreateShader && qglUseProgram ) ? qtrue : qfalse;
+	if ( tr.gammaInShader ) {
+		glConfig.deviceSupportsGamma = qtrue;
+	}
+
 	// set default state
 	GL_SetDefaultState();
 }
@@ -438,7 +447,7 @@ void RB_TakeScreenshot(int x, int y, int width, int height, char *fileName)
 	memcount = linelen * height;
 
 	// gamma correct
-	if(glConfig.deviceSupportsGamma)
+	if(glConfig.deviceSupportsGamma && !tr.gammaInShader)
 		R_GammaCorrect(allbuf + offset, memcount);
 
 	ri.FS_WriteFile(fileName, buffer, memcount + 18);
@@ -462,7 +471,7 @@ void RB_TakeScreenshotJPEG(int x, int y, int width, int height, char *fileName)
 	memcount = (width * 3 + padlen) * height;
 
 	// gamma correct
-	if(glConfig.deviceSupportsGamma)
+	if(glConfig.deviceSupportsGamma && !tr.gammaInShader)
 		R_GammaCorrect(buffer + offset, memcount);
 
 	RE_SaveJPG(fileName, r_screenshotJpegQuality->integer, width, height, buffer + offset, padlen);
@@ -616,7 +625,7 @@ void R_LevelShot( void ) {
 	}
 
 	// gamma correct
-	if ( glConfig.deviceSupportsGamma ) {
+	if ( glConfig.deviceSupportsGamma && !tr.gammaInShader ) {
 		R_GammaCorrect( buffer + 18, 128 * 128 * 3 );
 	}
 
@@ -782,7 +791,7 @@ const void *RB_TakeVideoFrameCmd( const void *data )
 	memcount = padwidth * cmd->height;
 
 	// gamma correct
-	if(glConfig.deviceSupportsGamma)
+	if(glConfig.deviceSupportsGamma && !tr.gammaInShader)
 		R_GammaCorrect(cBuf, memcount);
 
 	if(cmd->motionJpeg)
@@ -945,7 +954,11 @@ void GfxInfo_f( void )
 	{
 		ri.Printf( PRINT_ALL, "N/A\n" );
 	}
-	if ( glConfig.deviceSupportsGamma )
+	if ( tr.gammaInShader )
+	{
+		ri.Printf( PRINT_ALL, "GAMMA: shader w/ %d overbright bits\n", tr.overbrightBits );
+	}
+	else if ( glConfig.deviceSupportsGamma )
 	{
 		ri.Printf( PRINT_ALL, "GAMMA: hardware w/ %d overbright bits\n", tr.overbrightBits );
 	}
@@ -1251,6 +1264,8 @@ void R_Init( void ) {
 
 	R_InitFreeType();
 
+	R_InitGammaPass();
+
 
 	err = qglGetError();
 	if ( err != GL_NO_ERROR )
@@ -1284,6 +1299,7 @@ void RE_Shutdown( qboolean destroyWindow ) {
 	if ( tr.registered ) {
 		R_IssuePendingRenderCommands();
 		R_DeleteTextures();
+		R_ShutdownGammaPass();
 	}
 
 	R_DoneFreeType();

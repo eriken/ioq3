@@ -37,6 +37,7 @@ QGL_1_1_PROCS;
 QGL_1_1_FIXED_FUNCTION_PROCS;
 QGL_DESKTOP_1_1_PROCS;
 QGL_DESKTOP_1_1_FIXED_FUNCTION_PROCS;
+QGL_2_0_PROCS;	// for the gamma pass
 QGL_3_0_PROCS;
 #undef GLE
 
@@ -931,6 +932,7 @@ typedef struct {
 	float					identityLight;		// 1.0 / ( 1 << overbrightBits )
 	int						identityLightByte;	// identityLight * 255
 	int						overbrightBits;		// r_overbrightBits->integer, but set to 0 if no hw gamma
+	qboolean				gammaInShader;		// gamma and overbright are applied by RB_GammaPass
 
 	orientationr_t			or;					// for current entity
 
@@ -1177,6 +1179,8 @@ model_t		*R_AllocModel( void );
 void    	R_Init( void );
 
 void		R_SetColorMappings( void );
+void		R_InitGammaPass( void );
+void		R_ShutdownGammaPass( void );
 void		R_GammaCorrect( byte *buffer, int bufSize );
 
 void	R_ImageList_f( void );

@@ -1274,8 +1274,9 @@ void R_SetColorMappings( void ) {
 		tr.overbrightBits = 0;		// need hardware gamma for overbright
 	}
 
-	// never overbright in windowed mode
-	if ( !glConfig.isFullscreen ) 
+	// never overbright in windowed mode, since a hardware gamma ramp
+	// would brighten the whole desktop; the gamma pass has no such issue
+	if ( !glConfig.isFullscreen && !tr.gammaInShader )
 	{
 		tr.overbrightBits = 0;
 	}
@@ -1336,7 +1337,7 @@ void R_SetColorMappings( void ) {
 		s_intensitytable[i] = j;
 	}
 
-	if ( glConfig.deviceSupportsGamma )
+	if ( glConfig.deviceSupportsGamma && !tr.gammaInShader )
 	{
 		GLimp_SetGamma( s_gammatable, s_gammatable, s_gammatable );
 	}
