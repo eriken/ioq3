@@ -73,7 +73,6 @@ cvar_t	*com_version;
 cvar_t	*com_blood;
 cvar_t	*com_buildScript;	// for automated data building scripts
 #ifdef CINEMATICS_INTRO
-cvar_t	*com_introPlayed;
 #endif
 cvar_t	*cl_paused;
 cvar_t	*sv_paused;
@@ -2788,7 +2787,6 @@ void Com_Init( char *commandLine ) {
 	Cvar_Get("com_errorMessage", "", CVAR_ROM | CVAR_NORESTART);
 
 #ifdef CINEMATICS_INTRO
-	com_introPlayed = Cvar_Get( "com_introplayed", "0", CVAR_ARCHIVE);
 #endif
 
 	s = va("%s %s %s", Q3_VERSION, PLATFORM_STRING, PRODUCT_DATE );
@@ -2830,21 +2828,9 @@ void Com_Init( char *commandLine ) {
 	// being random enough for a serverid
 	com_frameTime = Com_Milliseconds();
 
-	// add + commands from command line
-	if ( !Com_AddStartupCommands() ) {
-		// if the user didn't give any commands, run default action
-		if ( !com_dedicated->integer ) {
-#ifdef CINEMATICS_LOGO
-			Cbuf_AddText ("cinematic " CINEMATICS_LOGO "\n");
-#endif
-#ifdef CINEMATICS_INTRO
-			if( !com_introPlayed->integer ) {
-				Cvar_Set( com_introPlayed->name, "1" );
-				Cvar_Set( "nextmap", "cinematic " CINEMATICS_INTRO );
-			}
-#endif
-		}
-	}
+	// add + commands from command line; the game starts at the main menu,
+	// without the logo and intro movies
+	Com_AddStartupCommands();
 
 	// start in full screen ui mode
 	Cvar_Set("r_uiFullScreen", "1");
