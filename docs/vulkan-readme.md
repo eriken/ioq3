@@ -28,12 +28,11 @@ graphics API path while maintaining compatibility with existing Quake 3 content.
   BUILDING
 -------------------------------------------------------------------------------
 
-The Vulkan renderer is not built by default.  To enable it, pass
-`-DBUILD_RENDERER_VULKAN=ON` to CMake.
+The Vulkan renderer is built by default with the rest of the game; pass
+`-DBUILD_RENDERER_VULKAN=OFF` to CMake to leave it out.
 
-    mkdir build && cd build
-    cmake .. -DCMAKE_BUILD_TYPE=Release -DBUILD_RENDERER_VULKAN=ON
-    make renderer_vulkan
+    cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+    cmake --build build
 
 This produces `renderer_vulkan_<arch>.so` (Linux), `renderer_vulkan_<arch>.dll`
 (Windows), or a framework bundle (macOS).
@@ -91,16 +90,20 @@ For Win32:
 For macOS:
 
 macOS has no native Vulkan; the renderer runs on MoltenVK, which maps Vulkan
-to Metal. Install it together with the Vulkan loader:
+to Metal. The app bundles the official universal MoltenVK build
+(`ioquake3.app/Contents/MacOS/libMoltenVK.dylib`, version pinned in
+`misc/lib-versions.sh` and fetched by `misc/macos/fetch-macos-moltenvk.sh`),
+so nothing needs installing. Configure with `-DUSE_INTERNAL_MOLTENVK=OFF` to
+leave it out and use an installed copy instead:
 
      brew install molten-vk vulkan-loader
 
-The renderer looks for the loader (`libvulkan.1.dylib`) and then MoltenVK
-(`libMoltenVK.dylib`) where SDL searches, in Homebrew's lib directory
-(`/opt/homebrew/lib` or `/usr/local/lib`) and in the app bundle
-(`ioquake3.app/Contents/MacOS`), so a copy of either library in the bundle
-works too. `SDL_VULKAN_LIBRARY=<path>` in the environment overrides the
-search. (`DYLD_LIBRARY_PATH` does not reach a game started from a script or
+The renderer looks where SDL searches, then in the app bundle (a Vulkan
+loader, `libvulkan.1.dylib`, then MoltenVK), then in Homebrew's lib directory
+(`/opt/homebrew/lib` or `/usr/local/lib`). With `r_vkValidation 1` an
+installed Vulkan loader is preferred over the bundled MoltenVK, since only
+the loader can load validation layers. `SDL_VULKAN_LIBRARY=<path>` in the
+environment overrides the search. (`DYLD_LIBRARY_PATH` does not reach a game started from a script or
 from Finder: macOS strips it.)
 
 Without MoltenVK the Vulkan renderer reports "cannot load the Vulkan

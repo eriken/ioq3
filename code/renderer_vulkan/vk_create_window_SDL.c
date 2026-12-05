@@ -257,7 +257,9 @@ static int VKimp_SetMode(int mode, qboolean fullscreen)
  * dyld's search path: not in Homebrew's lib directory on Apple silicon, nor
  * in the app bundle, and DYLD_LIBRARY_PATH is stripped from a game started
  * from a script or from Finder. After SDL's search (and the SDL_VULKAN_LIBRARY
- * hint) try the usual places, the loader first so that layers work.
+ * hint) try the usual places. The app bundle ships MoltenVK, which is used
+ * first so that every player gets the tested version; with r_vkValidation a
+ * Vulkan loader is preferred instead, since only it can load layers.
  */
 static int vk_loadLibrary( void )
 {
@@ -270,6 +272,16 @@ static int vk_loadLibrary( void )
 		"/opt/homebrew/lib/libMoltenVK.dylib",
 		"/usr/local/lib/libMoltenVK.dylib",
 	};
+	static const char *validationPaths[] = {
+		"@executable_path/libvulkan.1.dylib",
+		"/opt/homebrew/lib/libvulkan.1.dylib",
+		"/usr/local/lib/libvulkan.1.dylib",
+		"@executable_path/libMoltenVK.dylib",
+		"/opt/homebrew/lib/libMoltenVK.dylib",
+		"/usr/local/lib/libMoltenVK.dylib",
+	};
+	// also called from vk_isSupported, before R_Register creates the cvar
+	const char **search = ri.Cvar_VariableIntegerValue( "r_vkValidation" ) ? validationPaths : paths;
 	int i;
 #endif
 
@@ -279,9 +291,9 @@ static int vk_loadLibrary( void )
 #ifdef __APPLE__
 	for ( i = 0; i < ARRAY_LEN( paths ); i++ )
 	{
-		if ( SDL_Vulkan_LoadLibrary( paths[i] ) )
+		if ( SDL_Vulkan_LoadLibrary( search[i] ) )
 		{
-			ri.Printf( PRINT_DEVELOPER, "Vulkan: loaded %s\n", paths[i] );
+			ri.Printf( PRINT_DEVELOPER, "Vulkan: loaded %s\n", search[i] );
 			return 0;
 		}
 	}

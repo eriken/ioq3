@@ -138,3 +138,10 @@ if(USE_RENDERER_DLOPEN)
 
     set_output_dirs(${RENDERER_VULKAN_BINARY})
 endif()
+
+# On macOS the renderer runs on MoltenVK; ship it next to the executable,
+# where vk_loadLibrary looks first, so no Vulkan install is needed.
+if(APPLE AND USE_INTERNAL_MOLTENVK)
+    list(APPEND CLIENT_DEPLOY_LIBRARIES
+        ${SOURCE_DIR}/thirdparty/libs/macos/libMoltenVK.dylib)
+endif()

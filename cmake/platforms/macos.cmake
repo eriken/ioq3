@@ -62,6 +62,13 @@ function(finish_macos_app)
         COMMAND ${CMAKE_COMMAND} -E make_directory ${RESOURCES_DIR}
         COMMAND ${CMAKE_COMMAND} -E copy ${MACOS_ICON_PATH} ${RESOURCES_DIR})
 
+    if(BUILD_RENDERER_VULKAN AND USE_INTERNAL_MOLTENVK)
+        # MoltenVK is Apache-2.0 licensed; ship its license with it
+        add_custom_command(TARGET ${CLIENT_BINARY} POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -E copy
+                ${SOURCE_DIR}/thirdparty/libs/macos/MoltenVK-LICENSE.txt ${RESOURCES_DIR})
+    endif()
+
     if(USE_RENDERER_DLOPEN)
         set(MACOS_APP_BINARY_DIR ${CLIENT_BINARY}.app/Contents/MacOS)
 

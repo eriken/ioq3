@@ -286,12 +286,27 @@ static void vk_createInstance(void)
 	nRequired = vk_getRequiredInstanceExtensions(NULL, 0);
 	ppInstanceExt = malloc(sizeof(char *) * (nRequired + 3));
 	vk_getRequiredInstanceExtensions(ppInstanceExt, nRequired);
-	for (i = 0; i < nRequired; i++)
+	for (i = 0; i < nRequired; )
 	{
 		for (j = 0; j < nInsExt && strcmp(ppInstanceExt[i], pInsExt[j].extensionName); j++)
 			;
-		if (j == nInsExt)
-			ri.Error(ERR_FATAL, "Vulkan: instance extension %s, needed for the window surface, is not available", ppInstanceExt[i]);
+		if (j < nInsExt)
+		{
+			i++;
+			continue;
+		}
+#ifdef VK_KHR_portability_enumeration
+		// SDL always asks for this on macOS, but only a Vulkan loader
+		// provides it; MoltenVK loaded directly (as bundled in the app)
+		// enumerates its devices without it
+		if (!strcmp(ppInstanceExt[i], VK_KHR_PORTABILITY_ENUMERATION_EXTENSION_NAME))
+		{
+			memmove(&ppInstanceExt[i], &ppInstanceExt[i + 1], sizeof(char *) * (nRequired - i - 1));
+			nRequired--;
+			continue;
+		}
+#endif
+		ri.Error(ERR_FATAL, "Vulkan: instance extension %s, needed for the window surface, is not available", ppInstanceExt[i]);
 	}
 	nEnabled = nRequired;
 
@@ -302,7 +317,11 @@ static void vk_createInstance(void)
 		// with this extension and flag
 		if (!strcmp(pInsExt[j].extensionName, VK_KHR_PORTABILITY_ENUMERATION_EXTENSION_NAME))
 		{
-			ppInstanceExt[nEnabled++] = VK_KHR_PORTABILITY_ENUMERATION_EXTENSION_NAME;
+			// SDL may already have asked for it
+			for (i = 0; i < nEnabled && strcmp(ppInstanceExt[i], pInsExt[j].extensionName); i++)
+				;
+			if (i == nEnabled)
+				ppInstanceExt[nEnabled++] = VK_KHR_PORTABILITY_ENUMERATION_EXTENSION_NAME;
 			flags |= VK_INSTANCE_CREATE_ENUMERATE_PORTABILITY_BIT_KHR;
 		}
 		// MoltenVK's devices need VK_KHR_portability_subset, which requires this
