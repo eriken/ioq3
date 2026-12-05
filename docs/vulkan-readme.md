@@ -70,8 +70,8 @@ To regenerate the shaders from GLSL source (requires `glslangValidator`):
 
 For *nix:
 
-1. Build ioquake3 as usual.  The Vulkan renderer shared library will be
-   produced alongside the OpenGL renderers.
+1. Build ioquake3 as usual.  The Vulkan renderer shared library is the
+   only renderer and is produced alongside the client.
 
 2. Copy the renderer library into your Quake 3 install directory alongside
    the client binary.
@@ -107,7 +107,7 @@ environment overrides the search. (`DYLD_LIBRARY_PATH` does not reach a game sta
 from Finder: macOS strips it.)
 
 Without MoltenVK the Vulkan renderer reports "cannot load the Vulkan
-library" and the engine falls back to OpenGL 2.
+library" and the game cannot start, since there is no other renderer.
 
 Homebrew's `vulkan-validationlayers` is not where the loader looks, and its
 manifest names the library by file name only, so to use `r_vkValidation 1`
@@ -122,15 +122,8 @@ start the game binary directly (not through a script) with
   RUNNING
 -------------------------------------------------------------------------------
 
-1. Start ioquake3.
-
-2. Open the console (the default key is tilde ~) and type:
-   `/cl_renderer vulkan` and press enter,
-   `/vid_restart` then press enter again.
-
-3. To switch back to an OpenGL renderer:
-   `/cl_renderer opengl1` (or `opengl2`) and press enter,
-   `/vid_restart` then press enter again.
+Start ioquake3. Vulkan is the only renderer (`cl_renderer vulkan`); an old
+config naming `opengl1` or `opengl2` is reset to it automatically.
 
 
 -------------------------------------------------------------------------------
@@ -283,7 +276,7 @@ Cvars for debugging (cheat-protected):
 
 The Vulkan renderer is loaded as a shared library via `cl_renderer vulkan`.
 It exports the standard `GetRefAPI` entry point (REF_API_VERSION 8) and is
-ABI-compatible with the OpenGL renderers.
+ABI-compatible with the OpenGL renderers it replaced.
 
 ### Geometry
 

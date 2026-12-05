@@ -3253,7 +3253,7 @@ then sets cl_availableRenderers cvar with space-separated names.
 */
 #ifdef USE_RENDERER_DLOPEN
 static void CL_DetectAvailableRenderers( void ) {
-	static const char *rendererNames[] = { "opengl1", "opengl2", "vulkan", NULL };
+	static const char *rendererNames[] = { "vulkan", NULL };
 	char			available[MAX_STRING_CHARS];
 	char			dllName[MAX_OSPATH];
 	char			libPath[MAX_OSPATH];
@@ -3314,7 +3314,9 @@ void CL_InitRef( void ) {
 	Com_Printf( "----- Initializing Renderer ----\n" );
 
 #ifdef USE_RENDERER_DLOPEN
-	cl_renderer = Cvar_Get("cl_renderer", "opengl2", CVAR_ARCHIVE | CVAR_LATCH);
+	// a saved "opengl1"/"opengl2" from before the GL renderers were removed
+	// fails to load below and is reset to this
+	cl_renderer = Cvar_Get("cl_renderer", "vulkan", CVAR_ARCHIVE | CVAR_LATCH);
 
 	CL_DetectAvailableRenderers();
 

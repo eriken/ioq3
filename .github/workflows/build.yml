@@ -149,34 +149,6 @@ jobs:
         name: ${{ github.event.repository.name }}-macOS-${{ needs.versions.outputs.base }}
         path: |
           build/Release/**/*
-  emscripten:
-    name: Emscripten
-    runs-on: ubuntu-22.04
-    needs: versions
-    steps:
-    - uses: actions/checkout@v4
-    - name: Install emsdk
-      uses: mymindstorm/setup-emsdk@v13
-      with:
-        version: 4.0.11
-    - name: Install Dependencies
-      run: |
-        curl -LO https://github.com/libsdl-org/SDL/releases/download/release-${{ needs.versions.outputs.sdl }}/SDL3-${{ needs.versions.outputs.sdl }}.tar.gz
-        tar zxf SDL3-${{ needs.versions.outputs.sdl }}.tar.gz
-        cd SDL3-${{ needs.versions.outputs.sdl }}
-        emcmake cmake -S . -B build -DCMAKE_INSTALL_PREFIX=$HOME/sdl3-emscripten-install
-        cmake --build build
-        sudo cmake --install build
-    - name: Compile
-      run: |
-        emcmake cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DSDL3_DIR="$HOME/sdl3-emscripten-install/lib/cmake/SDL3"
-        cmake --build build
-    - name: Upload
-      uses: actions/upload-artifact@v4
-      with:
-        name: ${{ github.event.repository.name }}-emscripten-${{ needs.versions.outputs.base }}
-        path: |
-          build/Release/**/*
   linux-external-libraries:
     name: Linux (USE_INTERNAL_LIBS OFF)
     runs-on: ubuntu-22.04
@@ -198,7 +170,8 @@ jobs:
       run: |
         sudo apt-get update
         sudo apt-get install zlib1g-dev libjpeg-dev libopenal-dev \
-          libogg-dev libvorbis-dev libopus-dev libopusfile-dev libcurl4-openssl-dev
+          libogg-dev libvorbis-dev libopus-dev libopusfile-dev libcurl4-openssl-dev \
+          libvulkan-dev
     - name: Compile
       run: |
         cmake -S . -B build -G Ninja -DUSE_INTERNAL_LIBS=OFF -DCMAKE_BUILD_TYPE=Release
@@ -280,7 +253,6 @@ jobs:
       - windows-msvc
       - macos
       - linux
-      - emscripten
     steps:
     - uses: actions/download-artifact@v4
     - name: Prepare Release Artifacts
@@ -294,8 +266,6 @@ jobs:
           release-artifacts
         mv ${{ github.event.repository.name }}-macOS-${{ needs.versions.outputs.base }}/${{ github.event.repository.name }}-${{ needs.versions.outputs.base }}.dmg \
           release-artifacts
-        zip -r9 release-artifacts/${{ github.event.repository.name }}-emscripten-${{ needs.versions.outputs.base }}.zip \
-          ${{ github.event.repository.name }}-emscripten-${{ needs.versions.outputs.base }}
     - name: Publish Release Artifacts
       uses: softprops/action-gh-release@v1
       with:

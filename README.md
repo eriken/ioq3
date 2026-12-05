@@ -36,7 +36,7 @@ Some of the major features currently implemented are:
   * Multiuser support on Windows systems (user specific game data
     is stored in "%APPDATA%\Quake3")
   * PNG support
-  * Web support via Emscripten
+  * Vulkan renderer (from vkQuake3), on macOS through bundled MoltenVK
   * console scaling with con_scale
   * Many, many bug fixes
 
@@ -128,26 +128,8 @@ For macOS,
   7. Copy the resulting `ioquake3.app` in `/build/`
      to your `/Applications/ioquake3` folder.
 
-  The Vulkan renderer is built by default, and the app bundles MoltenVK
-  (Vulkan on Metal), so nothing else needs installing. Select it with
-  `+set cl_renderer vulkan`. See `docs/vulkan-readme.md` for details.
-
-For Emscripten,
-  1. Follow the installation instructions for the Emscripten SDK including
-     setting up the environment with emsdk_env. https://emscripten.org/
-  2. `git clone git://github.com/ioquake/ioq3.git`
-  3. `cd ioq3`
-  4. `emcmake cmake -S . -B build -DCMAKE_BUILD_TYPE=Release`
-  5. `cmake --build build`
-  3. Copy or symlink your baseq3 pk3 files into the `build/Release/baseq3`
-     directory so they can be loaded at run-time. Only game files listed in
-     `client-config.json` will be loaded.
-  4. Start a web server serving this directory. `python3 -m http.server`
-     is an easy default that you may already have installed.
-  5. Open `http://localhost:8000/build/Release/ioquake3.html`
-     in a web browser. Open the developer console to see errors and warnings.
-  6. Debugging the C code is possible using a Chrome extension. For details
-     see https://developer.chrome.com/blog/wasm-debugging-2020
+  The game renders with Vulkan; the app bundles MoltenVK (Vulkan on Metal),
+  so nothing else needs installing. See `docs/vulkan-readme.md` for details.
 
 Installation, for *nix
   1. Set the CMAKE_INSTALL_PREFIX to your prefered installation directory.
@@ -159,8 +141,6 @@ The following CMake variables may be set, using `-D` on the command line.
 ```
   BUILD_SERVER            - build the 'ioq3ded' server binary
   BUILD_CLIENT            - build the 'ioquake3' client binary
-  BUILD_RENDERER_OPENGL1  - build the opengl1 client / renderer library
-  BUILD_RENDERER_OPENGL2  - build the opengl2 client / renderer library
   BUILD_RENDERER_VULKAN   - build the vulkan client / renderer library
   BUILD_GAME_LIBRARIES    - build the game shared libraries
   BUILD_GAME_QVMS         - build the game qvms
@@ -190,31 +170,17 @@ The following CMake variables may be set, using `-D` on the command line.
   USE_INTERNAL_MOLTENVK   - bundle the internal MoltenVK binary in the macOS app;
                             only relevant when BUILD_RENDERER_VULKAN is ON
 
-  EMSCRIPTEN_PRELOAD_FILE - set to 1 to package 'baseq3' (BASEGAME) directory
-                            containing pk3s and loose files as a single
-                            .data file that is loaded instead of listing
-                            individual files in client-config.json
-
   CMAKE_BUILD_TYPE        - on single config CMake, set to Debug or Release
 ```
 
 The defaults for these variables may differ depending on the target platform.
 
 
-# OpenGL ES support
+# Renderer
 
-The opengl2 renderer (the default) supports OpenGL ES 2+. Though there
-are many missing features and the performance may not be sufficient for
-embedded System-on-a-Chip and mobile platforms.
-
-The opengl1 renderer does not have OpenGL ES support.
-
-The opengl2 renderer will try both OpenGL and OpenGL ES APIs to find one that
-works. The `r_preferOpenGLES` cvar controls which API to try first.
-Set it to -1 for auto (default), 0 for OpenGL, and 1 for OpenGL ES. It should be
-set using command line arguments:
-
-    ioquake3 +set cl_renderer opengl2 +set r_preferOpenGLES 1
+This fork renders only with Vulkan (`code/renderer_vulkan`, from vkQuake3).
+The original OpenGL renderers (opengl1, opengl2) and the Emscripten web build,
+which depended on them, have been removed. See `docs/vulkan-readme.md`.
 
 
 # Filesystem
@@ -620,8 +586,6 @@ Please submit patches through GitHub pull requests.
 The focus for ioq3 is to develop a stable base suitable for further development
 and provide players with the same Quake 3 experience they've had for years.
 
-We do have graphical improvements with the new renderer, but they are off by default.
-See opengl2-readme.md for more information.
 
 # Credits
 

@@ -398,7 +398,7 @@ static void GraphicsOptions_DetectRenderers( void )
 		// fallback: if cvar is empty, use current renderer
 		trap_Cvar_VariableStringBuffer( "cl_renderer", buf, sizeof( buf ) );
 		if ( !buf[0] ) {
-			Q_strncpyz( buf, "opengl2", sizeof( buf ) );
+			Q_strncpyz( buf, "vulkan", sizeof( buf ) );
 		}
 	}
 
