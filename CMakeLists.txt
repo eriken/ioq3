@@ -67,7 +67,10 @@ if(NOT PRODUCT_VERSION)
             OUTPUT_STRIP_TRAILING_WHITESPACE
             ERROR_QUIET)
 
-        if(NOT GIT_TAG STREQUAL "${PRODUCT_VERSION}")
+        if(GIT_TAG MATCHES "^v[0-9]")
+            # This fork's release tags (v1.0.0, ...) name the version
+            set(PRODUCT_VERSION "${GIT_TAG}")
+        elseif(NOT GIT_TAG STREQUAL "${PRODUCT_VERSION}")
             execute_process(
                 COMMAND git show -s --pretty=format:%h
                 WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
