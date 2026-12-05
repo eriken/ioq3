@@ -1256,7 +1256,7 @@ void R_LightScaleTexture (byte *in, int inwidth, int inheight, qboolean only_gam
 {
 	if ( only_gamma )
 	{
-		if ( !glConfig.deviceSupportsGamma )
+		if ( !glConfig.deviceSupportsGamma && !tr.gammaInShader )
 		{
 			int		i, c;
 			byte	*p;
@@ -3021,7 +3021,7 @@ void R_SetColorMappings( void ) {
 		s_intensitytable[i] = j;
 	}
 
-	if ( glConfig.deviceSupportsGamma )
+	if ( glConfig.deviceSupportsGamma && !tr.gammaInShader )
 	{
 		GLimp_SetGamma( s_gammatable, s_gammatable, s_gammatable );
 	}

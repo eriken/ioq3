@@ -1362,11 +1362,27 @@ const void *RB_ClearDepth(const void *data)
 
 /*
 =============
-RB_DrawGreyscale
+RB_PresentGamma
 
+Returns the exponent the present pass raises colors to, 1 for none
 =============
 */
-static void RB_DrawGreyscale(const FBO_t *src)
+static float RB_PresentGamma(void)
+{
+	if (!tr.gammaInShader)
+		return 1.0f;
+
+	return 1.0f / Com_Clamp(0.5f, 3.0f, r_gamma->value);
+}
+
+/*
+=============
+RB_DrawPresent
+
+Copies the frame to the screen, applying greyscale and gamma
+=============
+*/
+static void RB_DrawPresent(const FBO_t *src)
 {
 	if (!src || !src->colorImage[0])
 		return;
@@ -1379,6 +1395,7 @@ static void RB_DrawGreyscale(const FBO_t *src)
 	GLSL_BindProgram(&tr.greyscaleShader);
 	GLSL_SetUniformInt(&tr.greyscaleShader, UNIFORM_TEXTUREMAP, 0);
 	GLSL_SetUniformFloat(&tr.greyscaleShader, UNIFORM_GREYSCALE, backEnd.greyscale);
+	GLSL_SetUniformFloat(&tr.greyscaleShader, UNIFORM_GAMMA, RB_PresentGamma());
 	GL_BindToTMU(src->colorImage[0], 0);
 
 	vec4_t quadVerts[4] = {
@@ -1411,18 +1428,19 @@ static void RB_PresentToScreen(void)
 		// texture-backed render FBO
 		src = tr.renderFbo;
 	}
-	else if (tr.msaaResolveFbo && r_hdr->integer)
+	else if (tr.msaaResolveFbo)
 	{
-		// Resolving an RGB16F MSAA FBO to the screen messes with the brightness, so resolve to an RGB16F FBO first
+		// Resolve to a texture first so the present pass can sample it.
+		// Resolving an RGB16F MSAA FBO straight to the screen also messes with the brightness.
 		FBO_FastBlit(tr.renderFbo, NULL, tr.msaaResolveFbo, NULL, GL_COLOR_BUFFER_BIT, GL_NEAREST);
 		src = tr.msaaResolveFbo;
 	}
 
 	if (src)
 	{
-		if (backEnd.greyscale > 0.0f)
+		if (backEnd.greyscale > 0.0f || RB_PresentGamma() != 1.0f)
 		{
-			RB_DrawGreyscale(src);
+			RB_DrawPresent(src);
 		}
 		else
 		{

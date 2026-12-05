@@ -709,6 +709,7 @@ typedef enum
 	UNIFORM_BONEMATRIX,
 
 	UNIFORM_GREYSCALE,
+	UNIFORM_GAMMA,
 
 	UNIFORM_COUNT
 } uniform_t;
@@ -1627,6 +1628,7 @@ typedef struct {
 	float					identityLight;		// 1.0 / ( 1 << overbrightBits )
 	int						identityLightByte;	// identityLight * 255
 	int						overbrightBits;		// r_overbrightBits->integer, but set to 0 if no hw gamma
+	qboolean				gammaInShader;		// r_gamma is applied when presenting the frame, not baked into textures
 
 	orientationr_t			or;					// for current entity
 
