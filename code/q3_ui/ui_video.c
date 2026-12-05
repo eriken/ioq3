@@ -392,7 +392,7 @@ static int GraphicsOptions_FindDetectedResolution( int mode )
 	if( !resolutionsDetected )
 		return mode;
 
-	if( mode < 0 )
+	if( mode < 0 || mode >= ARRAY_LEN( builtinResolutions ) - 1 )
 		return -1;
 
 	for( i = 0; detectedResolutions[ i ]; i++ )
@@ -413,6 +413,8 @@ static void GraphicsOptions_GetAspectRatios( void )
 {
 	int i, r;
 
+	memset( ratioBuf, 0, sizeof( ratioBuf ) );
+
 	// build ratio list from resolutions
 	for( r = 0; resolutions[r]; r++ )
 	{
@@ -425,7 +427,9 @@ static void GraphicsOptions_GetAspectRatios( void )
 		Q_strncpyz( str, resolutions[r], x-resolutions[r] );
 		w = atoi( str );
 		h = atoi( x );
-		Com_sprintf( str, sizeof(str), "%.2f:1", (float)w / (float)h );
+		// integer maths: the QVM's "%.2f" turns 1.78 into "2."
+		w = h > 0 ? ( w * 100 + h / 2 ) / h : 0;
+		Com_sprintf( str, sizeof(str), "%d.%02d:1", w / 100, w % 100 );
 
 		// rename common ratios ("1.33:1" -> "4:3")
 		for( i = 0; knownRatios[i][0]; i++ ) {
@@ -448,11 +452,13 @@ static void GraphicsOptions_GetAspectRatios( void )
 			ratioToRes[i] = r;
 		}
 
-		ratios[r] = ratioBuf[r]; 
 		resToRatio[r] = i; 
 	}
 
-	ratios[r] = NULL;
+	// one entry per distinct ratio
+	for( i = 0; ratioBuf[i][0]; i++ )
+		ratios[i] = ratioBuf[i];
+	ratios[i] = NULL;
 }
 
 /*
@@ -468,6 +474,26 @@ static void GraphicsOptions_GetInitialVideo( void )
 	s_ivo.lighting    = s_graphicsoptions.lighting.curvalue;
 	s_ivo.geometry    = s_graphicsoptions.geometry.curvalue;
 	s_ivo.filter      = s_graphicsoptions.filter.curvalue;
+}
+
+/*
+=================
+GraphicsOptions_CurrentResolution
+
+The window size r_mode asks for, in points; empty for the desktop size
+=================
+*/
+static void GraphicsOptions_CurrentResolution( char *buf, int size )
+{
+	int mode = trap_Cvar_VariableValue( "r_mode" );
+
+	if ( mode == -1 )
+		Com_sprintf( buf, size, "%dx%d", (int)trap_Cvar_VariableValue( "r_customwidth" ),
+			(int)trap_Cvar_VariableValue( "r_customheight" ) );
+	else if ( mode >= 0 && mode < ARRAY_LEN( builtinResolutions ) - 1 )
+		Q_strncpyz( buf, builtinResolutions[ mode ], size );
+	else
+		*buf = '\0';
 }
 
 /*
@@ -491,11 +517,12 @@ static void GraphicsOptions_GetResolutions( void )
 		}
 		detectedResolutions[ i ] = NULL;
 
-		// add custom resolution if not in mode list
-		if ( i < ARRAY_LEN(detectedResolutions)-1 )
+		// add the current window size if not in mode list; it's in points
+		// like the list (glconfig.vidWidth is in pixels, twice as many on a
+		// Retina display), and r_mode -2 is the desktop size, listed first
+		GraphicsOptions_CurrentResolution( currentResolution, sizeof( currentResolution ) );
+		if ( *currentResolution && i < ARRAY_LEN(detectedResolutions)-1 )
 		{
-			Com_sprintf( currentResolution, sizeof ( currentResolution ), "%dx%d", uis.glconfig.vidWidth, uis.glconfig.vidHeight );
-
 			for( i = 0; detectedResolutions[ i ]; i++ )
 			{
 				if ( strcmp( detectedResolutions[ i ], currentResolution ) == 0 )
@@ -552,6 +579,18 @@ GraphicsOptions_UpdateMenuItems
 */
 static void GraphicsOptions_UpdateMenuItems( void )
 {
+	// fullscreen always uses the desktop size
+	if ( s_graphicsoptions.fs.curvalue )
+	{
+		s_graphicsoptions.ratio.generic.flags |= QMF_GRAYED;
+		s_graphicsoptions.mode.generic.flags |= QMF_GRAYED;
+	}
+	else
+	{
+		s_graphicsoptions.ratio.generic.flags &= ~QMF_GRAYED;
+		s_graphicsoptions.mode.generic.flags &= ~QMF_GRAYED;
+	}
+
 	s_graphicsoptions.apply.generic.flags |= QMF_HIDDEN|QMF_INACTIVE;
 
 	if ( s_ivo.mode != s_graphicsoptions.mode.curvalue )
@@ -756,13 +795,12 @@ static void GraphicsOptions_SetMenuItems( void )
 		if( resolutionsDetected )
 		{
 			int i;
-			char buf[MAX_STRING_CHARS];
-			trap_Cvar_VariableStringBuffer("r_customwidth", buf, sizeof(buf)-2);
-			buf[strlen(buf)+1] = 0;
-			buf[strlen(buf)] = 'x';
-			trap_Cvar_VariableStringBuffer("r_customheight", buf+strlen(buf), sizeof(buf)-strlen(buf));
+			char buf[sizeof(currentResolution)];
 
-			for(i = 0; detectedResolutions[i]; ++i)
+			// the desktop size (r_mode -2) is listed first
+			s_graphicsoptions.mode.curvalue = 0;
+			GraphicsOptions_CurrentResolution( buf, sizeof( buf ) );
+			for(i = 0; *buf && detectedResolutions[i]; ++i)
 			{
 				if(!Q_stricmp(buf, detectedResolutions[i]))
 				{
@@ -770,8 +808,6 @@ static void GraphicsOptions_SetMenuItems( void )
 					break;
 				}
 			}
-			if ( s_graphicsoptions.mode.curvalue < 0 )
-				s_graphicsoptions.mode.curvalue = 0;
 		}
 		else
 		{

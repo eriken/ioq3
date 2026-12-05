@@ -798,9 +798,15 @@ static sfxHandle_t SpinControl_Key( menulist_s *s, int key )
 	sound = 0;
 	switch (key)
 	{
+		case K_MOUSE1:
+			// a click only changes the control under the mouse, not the
+			// one that kept the focus when clicking somewhere else
+			if ( !( s->generic.flags & QMF_HASMOUSEFOCUS ) )
+				break;
+			// fall through
+
 		case K_KP_RIGHTARROW:
 		case K_RIGHTARROW:
-		case K_MOUSE1:
 			s->curvalue++;
 			if (s->curvalue >= s->numitems)
 				s->curvalue = 0;

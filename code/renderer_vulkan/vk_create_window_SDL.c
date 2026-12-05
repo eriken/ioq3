@@ -81,11 +81,26 @@ static SDL_DisplayID VKimp_GetDisplay(void)
 }
 
 
+/*
+ * List the window sizes that make sense for this display in r_availableModes,
+ * for the video menu. Sizes are in screen points, like r_mode and
+ * r_customwidth/r_customheight (and SDL display modes); fullscreen always uses
+ * the desktop size, so this is the windowed list: the desktop size first,
+ * then the display's other modes and some common sizes, all only if they fit
+ * on the desktop (a bigger window would just be shrunk to fit). On a Retina
+ * Mac the display also offers its non-Retina modes, twice the desktop size in
+ * points, which this leaves out.
+ */
 static void VKimp_DetectAvailableModes(void)
 {
-	int i, j;
+	static const SDL_Point commonSizes[] = {
+		{ 2560, 1440 }, { 1920, 1200 }, { 1920, 1080 }, { 1680, 1050 },
+		{ 1600, 900 }, { 1440, 900 }, { 1280, 960 }, { 1280, 800 },
+		{ 1280, 720 }, { 1024, 768 }, { 800, 600 }, { 640, 480 },
+	};
+	SDL_Point modes[ 64 ];
+	int i, j, numModes = 0, numSDLModes = 0;
 	char buf[ MAX_STRING_CHARS ] = { 0 };
-	int numSDLModes = 0;
 
 	SDL_DisplayID display = VKimp_GetDisplay();
 	if( display == 0 )
@@ -94,75 +109,69 @@ static void VKimp_DetectAvailableModes(void)
 		return;
 	}
 
-	SDL_DisplayMode **displayModes = SDL_GetFullscreenDisplayModes( display, &numSDLModes );
-	const SDL_DisplayMode *windowMode = SDL_GetDesktopDisplayMode( display );
-
-	if( !windowMode || !displayModes || numSDLModes <= 0 )
+	const SDL_DisplayMode *desktop = SDL_GetDesktopDisplayMode( display );
+	if( !desktop || desktop->w <= 0 || desktop->h <= 0 )
 	{
-		SDL_free( displayModes );
-		ri.Printf(PRINT_ALL, "Couldn't get display modes, no resolutions detected: %s\n", SDL_GetError() );
+		ri.Printf(PRINT_ALL, "Couldn't get desktop mode, no resolutions detected: %s\n", SDL_GetError() );
 		return;
 	}
 
-	int numModes = 0;
-	SDL_Rect* modes = SDL_calloc(numSDLModes, sizeof( SDL_Rect ));
-	if ( !modes )
-	{
-		SDL_free( displayModes );
-        ////////////////////////////////////
-		ri.Error(ERR_FATAL, "Out of memory" );
-        ////////////////////////////////////
-	}
+	SDL_DisplayMode **displayModes = SDL_GetFullscreenDisplayModes( display, &numSDLModes );
 
-	for( i = 0; i < numSDLModes; i++ )
+	// candidates: desktop, display modes, common sizes
+	for( i = -1; i < numSDLModes + (int)ARRAY_LEN( commonSizes ) && numModes < (int)ARRAY_LEN( modes ); i++ )
 	{
-		const SDL_DisplayMode *mode = displayModes[ i ];
+		SDL_Point m;
 
-		if( !mode || !mode->w || !mode->h )
+		if( i < 0 )
+			m = (SDL_Point){ desktop->w, desktop->h };
+		else if( i < numSDLModes )
 		{
-			ri.Printf(PRINT_ALL,  " Display supports any resolution\n" );
-			SDL_free( modes );
-			SDL_free( displayModes );
-			return;
+			if( !displayModes || !displayModes[ i ] )
+				continue;
+			m = (SDL_Point){ displayModes[ i ]->w, displayModes[ i ]->h };
 		}
+		else
+			m = commonSizes[ i - numSDLModes ];
 
-		if( windowMode->format != mode->format )
+		if( m.x <= 0 || m.y <= 0 || m.x > desktop->w || m.y > desktop->h )
 			continue;
 
-		// SDL can give the same resolution with different refresh rates.
-		// Only list resolution once.
 		for( j = 0; j < numModes; j++ )
 		{
-			if( (mode->w == modes[ j ].w) && (mode->h == modes[ j ].h) )
+			if( modes[ j ].x == m.x && modes[ j ].y == m.y )
 				break;
 		}
-
-		if( j != numModes )
-			continue;
-
-		modes[ numModes ].w = mode->w;
-		modes[ numModes ].h = mode->h;
-		numModes++;
+		if( j == numModes )
+			modes[ numModes++ ] = m;
 	}
 	SDL_free( displayModes );
 
+	// biggest first, after the desktop size
+	for( i = 2; i < numModes; i++ )
+	{
+		SDL_Point m = modes[ i ];
+		for( j = i; j > 1 && modes[ j - 1 ].x * modes[ j - 1 ].y < m.x * m.y; j-- )
+			modes[ j ] = modes[ j - 1 ];
+		modes[ j ] = m;
+	}
+
 	for( i = 0; i < numModes; i++ )
 	{
-		const char *newModeString = va( "%ux%u ", modes[ i ].w, modes[ i ].h );
+		const char *newModeString = va( "%dx%d ", modes[ i ].x, modes[ i ].y );
 
-		if( strlen( newModeString ) < (int)sizeof( buf ) - strlen( buf ) )
+		if( strlen( newModeString ) < sizeof( buf ) - strlen( buf ) )
 			Q_strcat( buf, sizeof( buf ), newModeString );
 		else
-			ri.Printf(PRINT_ALL,  " Skipping mode %ux%u, buffer too small\n", modes[ i ].w, modes[ i ].h );
+			ri.Printf(PRINT_ALL,  " Skipping mode %dx%d, buffer too small\n", modes[ i ].x, modes[ i ].y );
 	}
 
 	if( *buf )
 	{
 		buf[ strlen( buf ) - 1 ] = 0;
-		ri.Printf(PRINT_ALL, " Available modes: '%s'\n", buf );
+		ri.Printf(PRINT_ALL, " Available window sizes: '%s'\n", buf );
 		ri.Cvar_Set( "r_availableModes", buf );
 	}
-	SDL_free( modes );
 }
 
 
