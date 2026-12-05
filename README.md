@@ -232,6 +232,8 @@ the above locations, if desired.
   con_scale                         - Scales console text to make it legible at
                                       high resolutions. Defaults to 1. Maximum
                                       is 4. Accepts fractional values (1.5).
+                                      Multiplied by the display's pixel density,
+                                      so text keeps its size on Retina screens.
   con_notifylines                   - The number of lines to display in the
                                       notify area
 

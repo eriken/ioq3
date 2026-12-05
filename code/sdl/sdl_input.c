@@ -1291,6 +1291,25 @@ void IN_Frame( void )
 
 /*
 ===============
+IN_WindowPixelDensity
+
+Pixels per window coordinate: 2 on a Retina display with r_highDPI,
+otherwise 1. Used to keep console text the same size on screen.
+===============
+*/
+float IN_WindowPixelDensity( void )
+{
+	float density;
+
+	if( !SDL_window )
+		return 1.0f;
+
+	density = SDL_GetWindowPixelDensity( SDL_window );
+	return density > 0.0f ? density : 1.0f;
+}
+
+/*
+===============
 IN_Init
 ===============
 */

@@ -1078,6 +1078,7 @@ qboolean UI_usesUniqueCDKey(void);
 void IN_Init( void *windowData );
 void IN_Frame( void );
 void IN_Shutdown( void );
+float IN_WindowPixelDensity( void );
 void IN_Restart( void );
 
 /*

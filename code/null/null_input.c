@@ -32,3 +32,7 @@ void IN_Shutdown( void ) {
 void IN_Restart( void ) {
 }
 
+float IN_WindowPixelDensity( void ) {
+	return 1.0f;
+}
+
