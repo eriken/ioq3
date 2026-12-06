@@ -110,7 +110,9 @@ them. To sign a local build, see `docs/macos-codesign-notarization.txt`.
 
 Pushing a `v*` tag (for example `v1.0.0`) runs the GitHub Actions workflow,
 which builds the DMG, signs it and everything in it with a Developer ID,
-notarizes it with Apple and publishes it as a release. The signing
+notarizes it with Apple and publishes it as a release. Each release needs
+short notes in `docs/releases/<tag>.md` first; see
+`docs/releases/README.md`. The signing
 credentials are repository secrets, so a fork of this repository builds an
 unsigned DMG until it adds its own. The same document covers setting them up.
 

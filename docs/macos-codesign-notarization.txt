@@ -84,9 +84,11 @@ won't show secrets again either.
 4. Release
 ----------
 
-Push a tag, e.g.
+Add the release notes as docs/releases/<tag>.md and commit them (the
+workflow stops without them; see docs/releases/README.md), then push a
+tag, e.g.
 
-  git tag v1.0.0 && git push origin v1.0.0
+  git tag -a v1.0.0 -m v1.0.0 && git push origin v1.0.0
 
 Notarization usually takes a few minutes. To check a downloaded DMG:
 

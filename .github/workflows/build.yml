@@ -1,6 +1,7 @@
 name: Build
 # This fork targets macOS only. A release tag (e.g. v1.0.0) builds the DMG
-# and publishes it as a GitHub release. A manual run from the Actions tab
+# and publishes it as a GitHub release, with the notes in
+# docs/releases/<tag>.md. A manual run from the Actions tab
 # builds the DMG as a workflow artifact without making a release.
 on:
   push:
@@ -16,6 +17,17 @@ jobs:
       contents: write
     steps:
     - uses: actions/checkout@v7
+    # Every release is published with its notes from docs/releases/<tag>.md;
+    # check for them before spending time on the build
+    - name: Check Release Notes
+      if: github.ref_type == 'tag'
+      run: |
+        if [ ! -s "docs/releases/${TAG}.md" ]; then
+          echo "::error::docs/releases/${TAG}.md is missing; see docs/releases/README.md"
+          exit 1
+        fi
+      env:
+        TAG: ${{ github.ref_name }}
     # Signing and notarization need the Apple secrets listed in
     # docs/macos-codesign-notarization.txt; turn them on by setting the
     # repository variable APPLE_SIGNING to 'true'. Without it the DMG is
@@ -81,5 +93,6 @@ jobs:
       with:
         tag_name: ${{ github.ref_name }}
         name: ${{ github.ref_name }}
+        body_path: docs/releases/${{ github.ref_name }}.md
         files: dist/*.dmg
         fail_on_unmatched_files: true
