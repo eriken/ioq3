@@ -924,29 +924,36 @@ qboolean Load_Menu(int handle) {
 
 /*
 ===============
-UI_HideQuake3Switch
+UI_AdjustMenus
 
-The launcher chooses between Quake III Arena and Team Arena, so hide the
-main menu's "Quake3" entry that restarts into the base game. It shares its
-name with the other entries in the bar that the menu shows on hover, so it
-gets a name of its own.
+Changes to Team Arena's menus, which come from its pak:
+
+* The launcher chooses between Quake III Arena and Team Arena, so hide the
+  main menu's "Quake3" entry that restarts into the base game. It shares
+  its name with the other entries in the bar that the menu shows on hover,
+  so it gets a name of its own.
+* Quit straight away instead of showing the credits first: confirming Quit
+  opens the "quitCredit" menu, which quits when it's clicked or closed.
 ===============
 */
-static void UI_HideQuake3Switch( void ) {
+static void UI_AdjustMenus( void ) {
 	menuDef_t *menu = Menus_FindByName( "main" );
 	int i;
 
-	if ( !menu ) {
-		return;
+	if ( menu ) {
+		for ( i = 0; i < menu->itemCount; i++ ) {
+			itemDef_t *item = menu->items[i];
+
+			if ( item->text && !Q_stricmp( item->text, "Quake3" ) ) {
+				item->window.name = "quake3switch";
+				item->window.flags &= ~WINDOW_VISIBLE;
+			}
+		}
 	}
 
-	for ( i = 0; i < menu->itemCount; i++ ) {
-		itemDef_t *item = menu->items[i];
-
-		if ( item->text && !Q_stricmp( item->text, "Quake3" ) ) {
-			item->window.name = "quake3switch";
-			item->window.flags &= ~WINDOW_VISIBLE;
-		}
+	menu = Menus_FindByName( "quitCredit" );
+	if ( menu ) {
+		menu->onOpen = "uiScript quit";
 	}
 }
 
@@ -996,7 +1003,7 @@ void UI_LoadMenus(const char *menuFile, qboolean reset) {
 
 	trap_PC_FreeSource( handle );
 
-	UI_HideQuake3Switch();
+	UI_AdjustMenus();
 }
 
 void UI_Load(void) {
