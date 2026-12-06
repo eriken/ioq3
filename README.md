@@ -132,7 +132,9 @@ unsigned DMG until it adds its own. The same document covers setting them up.
 If something is broken here but works in ioquake3, or only affects macOS,
 open an issue in this repository. Everything else belongs upstream at
 [ioquake/ioq3](https://github.com/ioquake/ioq3/issues), where fixes reach
-everyone.
+everyone. See `CONTRIBUTING.md` before sending a pull request (support for
+other platforms, including Intel Macs, won't be accepted) and `SECURITY.md`
+for security problems.
 
 ## License
 
