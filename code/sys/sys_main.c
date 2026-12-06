@@ -332,25 +332,6 @@ void Sys_Quit( void )
 
 /*
 =================
-Sys_GetProcessorFeatures
-=================
-*/
-cpuFeatures_t Sys_GetProcessorFeatures( void )
-{
-	cpuFeatures_t features = 0;
-
-#ifndef DEDICATED
-	if( SDL_HasMMX( ) )        features |= CF_MMX;
-	if( SDL_HasSSE( ) )        features |= CF_SSE;
-	if( SDL_HasSSE2( ) )       features |= CF_SSE2;
-	if( SDL_HasAltiVec( ) )    features |= CF_ALTIVEC;
-#endif
-
-	return features;
-}
-
-/*
-=================
 Sys_Init
 =================
 */

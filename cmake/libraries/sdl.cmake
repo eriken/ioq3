@@ -5,7 +5,7 @@ endif()
 set(INTERNAL_SDL_DIR ${SOURCE_DIR}/thirdparty/SDL3-${SDL_VERSION})
 
 if(USE_INTERNAL_SDL)
-    # Universal (arm64 + x86_64) SDL binary shipped in the app bundle
+    # arm64 SDL binary shipped in the app bundle
     set(SDL3_INCLUDE_DIRS ${INTERNAL_SDL_DIR}/include)
     list(APPEND CLIENT_DEFINITIONS USE_INTERNAL_SDL_HEADERS)
     list(APPEND RENDERER_DEFINITIONS USE_INTERNAL_SDL_HEADERS)

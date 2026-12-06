@@ -32,9 +32,6 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
  * =========================================================================
  */
 
-#if defined __x86_64__
-#include <xmmintrin.h>
-#endif
 
 #include <string.h>
 #include <math.h>
@@ -152,40 +149,6 @@ void MatrixMultiply4x4(const float A[16], const float B[16], float out[16])
     out[15] = A[12]*B[3] + A[13]*B[7] + A[14]*B[11] + A[15]*B[15];
 }
 
-/*
- * NOTE; out = B * A in math
- * a, b and c are specified in column-major order
- * out must be 16 byte aliagned
- */
-
-void MatrixMultiply4x4_SSE(const float A[16], const float B[16], float out[16])
-{
-#if defined __x86_64__
-    __m128 row1 = _mm_load_ps(&B[0]);
-    __m128 row2 = _mm_load_ps(&B[4]);
-    __m128 row3 = _mm_load_ps(&B[8]);
-    __m128 row4 = _mm_load_ps(&B[12]);
-    
-    int i;
-    for(i=0; i<4; i++)
-    {
-        __m128 brod1 = _mm_set1_ps(A[4*i    ]);
-        __m128 brod2 = _mm_set1_ps(A[4*i + 1]);
-        __m128 brod3 = _mm_set1_ps(A[4*i + 2]);
-        __m128 brod4 = _mm_set1_ps(A[4*i + 3]);
-        
-        __m128 row = _mm_add_ps(
-            _mm_add_ps( _mm_mul_ps(brod1, row1), _mm_mul_ps(brod2, row2) ),
-            _mm_add_ps( _mm_mul_ps(brod3, row3), _mm_mul_ps(brod4, row4) )
-            );
-
-        _mm_store_ps(&out[4*i], row);
-    }
-#else
-    MatrixMultiply4x4( A, B, out);
-#endif
-}
-
 
 void Mat4Transform( const float in1[16], const float in2[4], float out[4] )
 {
@@ -215,62 +178,6 @@ void Vec3Transform(const float Mat[16], const float v[3], float out[3])
 }
 
 
-// unfortunately, this fun seems not faseter than Mat4Transform
-// vector1x4 * mat4x4
-void Mat4x1Transform_SSE( const float A[16], const float x[4], float out[4] )
-{
-    //   16 mult, 12 plus
-	//out[0] = A[0] * x[0] + A[4] * x[1] + A[ 8] * x[2] + A[12] * x[3];
-	//out[1] = A[1] * x[0] + A[5] * x[1] + A[ 9] * x[2] + A[13] * x[3];
-	//out[2] = A[2] * x[0] + A[6] * x[1] + A[10] * x[2] + A[14] * x[3];
-	//out[3] = A[3] * x[0] + A[7] * x[1] + A[11] * x[2] + A[15] * x[3];
-    
-    // 4 mult + 3 plus + 4 broadcast + 8 load (4 _mm_set1_ps + 4 _mm_set1_ps)
-    // + 1 store 
-#if defined __x86_64__
-    __m128 r1 = _mm_mul_ps( _mm_set1_ps(x[0]), _mm_load_ps(A   ) );
-    __m128 r2 = _mm_mul_ps( _mm_set1_ps(x[1]), _mm_load_ps(A+4 ) );
-    __m128 r3 = _mm_mul_ps( _mm_set1_ps(x[2]), _mm_load_ps(A+8 ) );
-    __m128 r4 = _mm_mul_ps( _mm_set1_ps(x[3]), _mm_load_ps(A+12) );
-
-    _mm_store_ps(out, _mm_add_ps( _mm_add_ps(r1, r2), _mm_add_ps(r3, r4) ) );
-#else
-    Mat4Transform(A, x, out);
-#endif
-}
-
-
-/*
-#define SHUFFLE_PARAM(x, y, z, w)   ( x | y<<2 | z<<4 | w<<6 )
-#define _mm_replicate_x_ps(v)       _mm_shuffle_ps(v, v, SHUFFLE_PARAM(0, 0, 0, 0))
-#define _mm_replicate_y_ps(v)       _mm_shuffle_ps(v, v, SHUFFLE_PARAM(1, 1, 1, 1))
-#define _mm_replicate_z_ps(v)       _mm_shuffle_ps(v, v, SHUFFLE_PARAM(2, 2, 2, 2))
-#define _mm_replicate_w_ps(v)       _mm_shuffle_ps(v, v, SHUFFLE_PARAM(3, 3, 3, 3))
-
-
-void Vec4Transform_SSE( const float A[16], float v[4], float out[4] )
-{
-#if defined __x86_64__
-    __m128 x = _mm_load_ps(v);
-    //   16 mult, 12 plus
-	//out[0] = A[0] * x[0] + A[4] * x[1] + A[ 8] * x[2] + A[12] * x[3];
-	//out[1] = A[1] * x[0] + A[5] * x[1] + A[ 9] * x[2] + A[13] * x[3];
-	//out[2] = A[2] * x[0] + A[6] * x[1] + A[10] * x[2] + A[14] * x[3];
-	//out[3] = A[3] * x[0] + A[7] * x[1] + A[11] * x[2] + A[15] * x[3];
-    
-    // 4 mult + 3 plus + 4 broadcast + 8 load (4 _mm_set1_ps + 4 _mm_set1_ps)
-    // + 1 store
-    __m128 r1 = _mm_mul_ps( _mm_replicate_x_ps( x ), _mm_load_ps(A) );
-    __m128 r2 = _mm_mul_ps( _mm_replicate_y_ps( x ), _mm_load_ps(A+4) );
-    __m128 r3 = _mm_mul_ps( _mm_replicate_z_ps( x ), _mm_load_ps(A+8) );
-    __m128 r4 = _mm_mul_ps( _mm_replicate_w_ps( x ), _mm_load_ps(A+12) );
-
-    _mm_store_ps(out, _mm_add_ps( _mm_add_ps( r1, r2 ), _mm_add_ps( r3, r4 ) ));
-#else
-    Mat4Transform(A, v, out);
-#endif
-}
-*/
 
 void Mat3x3Identity( float pMat[3][3] )
 {
@@ -459,81 +366,6 @@ float MakeTwoPerpVectors(const float forward[3], float right[3], float up[3])
 }
 
 
-void TransformModelToClip_SSE( const float src[3], const float pMatModel[16], const float pMatProj[16], float dst[4] )
-{
-#if defined __x86_64__
-
-float AugSrc[4]	= {src[0], src[1], src[2], 1.0f};
-
-
-    __m128 row1 = _mm_load_ps(&pMatProj[0]);
-    __m128 row2 = _mm_load_ps(&pMatProj[4]);
-    __m128 row3 = _mm_load_ps(&pMatProj[8]);
-    __m128 row4 = _mm_load_ps(&pMatProj[12]);
-    
-    __m128 res[4];
-    int i;
-    for(i=0; i<4; i++)
-    {
-        __m128 brod1 = _mm_set1_ps(pMatModel[4*i    ]);
-        __m128 brod2 = _mm_set1_ps(pMatModel[4*i + 1]);
-        __m128 brod3 = _mm_set1_ps(pMatModel[4*i + 2]);
-        __m128 brod4 = _mm_set1_ps(pMatModel[4*i + 3]);
-        
-        __m128 scol = _mm_set1_ps(AugSrc[i]);
-
-        res[i] =_mm_mul_ps( _mm_add_ps(
-                                _mm_add_ps( _mm_mul_ps(brod1, row1), _mm_mul_ps(brod2, row2) ),
-                                _mm_add_ps( _mm_mul_ps(brod3, row3), _mm_mul_ps(brod4, row4) )
-                                ), scol);
-    }
-
-
-    _mm_store_ps(dst, _mm_add_ps( _mm_add_ps(res[0], res[1]),  _mm_add_ps(res[2], res[3]) ) );
-#else
-    float eye[4];	
-    TransformModelToClip(src, pMatModel, pMatProj, eye, dst );
-#endif
-
-
-//    print4f("AugSrc", AugSrc);
-//    printMat4x4f("MatModel", pMatModel);
-//    printMat4x4f("MatProj", pMatProj);
-//    MatrixMultiply4x4_SSE(pMatModel, pMatProj, mvp);
-//    Mat4x1Transform_SSE(mvp, AugSrc, dst);
-//    print4f("dst", dst);
-}
-
-
-/*
-
-void TransformModelToClip_SSE2( const float x[3], const float pMatModel[16], const float pMatProj[16], float dst[4] )
-{
-
-    // 7/8 broadcaster, 8 load, 7/8 mult, 6 add
-
-    __m128 row = _mm_add_ps(
-            _mm_add_ps( _mm_mul_ps( _mm_set1_ps(x[0]), _mm_load_ps(pMatModel   ) ) ,
-                        _mm_mul_ps( _mm_set1_ps(x[1]), _mm_load_ps(pMatModel+4 ) ) )
-            ,
-            _mm_add_ps( _mm_mul_ps( _mm_set1_ps(x[2]), _mm_load_ps(pMatModel+8 ) ) ,
-                                                       _mm_load_ps(pMatModel+12) ) );
-    _mm_store_ps(dst, _mm_add_ps(
-            _mm_add_ps( _mm_mul_ps( _mm_set1_ps(row[0]), _mm_load_ps(pMatProj   ) ) ,
-                        _mm_mul_ps( _mm_set1_ps(row[1]), _mm_load_ps(pMatProj+4 ) ) )
-            ,
-            _mm_add_ps( _mm_mul_ps( _mm_set1_ps(row[2]), _mm_load_ps(pMatProj+8 ) ) ,
-                        _mm_mul_ps( _mm_set1_ps(row[3]), _mm_load_ps(pMatProj+12) ) ) ) 
-                );
-
-
-//    _mm_store_ps(dst, row);
-
-//    Mat4x1Transform_SSE(pMatModel, AugSrc, eye);
-//    Mat4x1Transform_SSE(pMatProj, eye, dst);
-}
-
-*/
 
 // ===============================================
 // not used now

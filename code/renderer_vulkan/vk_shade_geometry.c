@@ -433,7 +433,7 @@ void updateMVP(VkBool32 isPortal, VkBool32 is2D, const float mvMat4x4[16])
         float push_constants[32] QALIGN(16);
     
         // Eye space transform.
-        MatrixMultiply4x4_SSE(mvMat4x4, backEnd.viewParms.projectionMatrix, push_constants);
+        MatrixMultiply4x4(mvMat4x4, backEnd.viewParms.projectionMatrix, push_constants);
 
         // NOTE: backEnd.or.modelMatrix incorporates s_flipMatrix,
         // so it should be taken into account when computing clipping plane too.
@@ -507,7 +507,7 @@ void updateMVP(VkBool32 isPortal, VkBool32 is2D, const float mvMat4x4[16])
         {
             // update q3's proj matrix (opengl) to vulkan conventions:
             // z - [0, 1] instead of [-1, 1] and invert y direction
-            MatrixMultiply4x4_SSE(mvMat4x4, backEnd.viewParms.projectionMatrix, mvp);
+            MatrixMultiply4x4(mvMat4x4, backEnd.viewParms.projectionMatrix, mvp);
         }
 
         // As described above in section Pipeline Layouts, the pipeline layout defines shader push constants

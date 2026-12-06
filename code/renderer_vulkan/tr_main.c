@@ -173,7 +173,7 @@ void R_RotateForEntity(const trRefEntity_t* const ent, const viewParms_t* const 
 	glMatrix[14] = or->origin[2];
 	glMatrix[15] = 1;
 
-	MatrixMultiply4x4_SSE( glMatrix, viewParms->world.modelMatrix, or->modelMatrix );
+	MatrixMultiply4x4( glMatrix, viewParms->world.modelMatrix, or->modelMatrix );
 
 	// calculate the viewer origin in the model's space
 	// needed for fog, specular, and environment mapping
@@ -292,7 +292,7 @@ static void R_RotateForViewer ( viewParms_t * const pViewParams, orientationr_t 
 
 	// convert from our coordinate system (looking down X)
 	// to OpenGL's coordinate system (looking down -Z)
-	MatrixMultiply4x4_SSE( viewerMatrix, s_flipMatrix, pEntityPose->modelMatrix );
+	MatrixMultiply4x4( viewerMatrix, s_flipMatrix, pEntityPose->modelMatrix );
 
 	pViewParams->world = *pEntityPose;
 }
@@ -616,7 +616,7 @@ static qboolean SurfIsOffscreen( const drawSurf_t *drawSurf, vec4_t clipDest[128
 	shader_t *shader;
 	int		fogNum;
 	int dlighted;
-	vec4_t clip;
+	vec4_t clip, eye;
 	int i;
 	unsigned int pointOr = 0;
 	unsigned int pointAnd = (unsigned int)~0;
@@ -635,7 +635,7 @@ static qboolean SurfIsOffscreen( const drawSurf_t *drawSurf, vec4_t clipDest[128
 		int j;
 		unsigned int pointFlags = 0;
 
-        TransformModelToClip_SSE(tess.xyz[i], tr.or.modelMatrix, tr.viewParms.projectionMatrix, clip);
+		TransformModelToClip(tess.xyz[i], tr.or.modelMatrix, tr.viewParms.projectionMatrix, eye, clip);
 		for ( j = 0; j < 3; j++ )
 		{
 			if ( clip[j] >= clip[3] )

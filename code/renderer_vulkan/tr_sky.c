@@ -702,7 +702,7 @@ void RB_StageIteratorSky( void )
             };
 
             float tmp[16] QALIGN(16);
-            MatrixMultiply4x4_SSE(skybox_translate, getptr_modelview_matrix(), tmp);
+            MatrixMultiply4x4(skybox_translate, getptr_modelview_matrix(), tmp);
             updateMVP(backEnd.viewParms.isPortal, backEnd.projection2D, tmp);
         }
             vk_UploadXYZI(tess.xyz, tess.numVertexes, tess.indexes, tess.numIndexes);

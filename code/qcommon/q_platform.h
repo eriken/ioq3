@@ -23,14 +23,11 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #ifndef __Q_PLATFORM_H
 #define __Q_PLATFORM_H
 
-// this is for determining if we have an asm version of a C function
-#define idx64 0
-
 // calling-convention markers; empty on every platform this fork targets
 #define QDECL
 #define QCALL
 
-//================================================================ MAC OS ===
+//======================================================= APPLE SILICON ===
 
 #if defined(__APPLE__) && !defined(Q3_VM)
 
@@ -38,17 +35,11 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #define ID_INLINE inline
 #define PATH_SEP '/'
 
-#if defined __x86_64__
-#undef idx64
-#define idx64 1
-#define ARCH_STRING "x86_64"
-#define Q3_LITTLE_ENDIAN
-#define HAVE_VM_COMPILED
-#elif defined __aarch64__
+#if defined __aarch64__
 #define ARCH_STRING "arm64"
 #define Q3_LITTLE_ENDIAN
 #else
-#error "Only arm64 and x86_64 macOS are supported"
+#error "Only Apple Silicon (arm64) Macs are supported"
 #endif
 
 #define DLL_EXT ".dylib"

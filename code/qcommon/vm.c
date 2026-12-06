@@ -649,23 +649,12 @@ vm_t *VM_Create( const char *module, intptr_t (*systemCalls)(intptr_t *),
 
 	vm->compiled = qfalse;
 
-#ifndef HAVE_VM_COMPILED
+	// there is no bytecode compiler for arm64; QVMs always run interpreted
 	if(interpret >= VMI_COMPILED) {
 		Com_Printf("Architecture doesn't have a bytecode compiler, using interpreter\n");
 		interpret = VMI_BYTECODE;
 	}
-#else
-	if(interpret != VMI_BYTECODE)
-	{
-		vm->compiled = qtrue;
-		VM_Compile( vm, header );
-	}
-#endif
-	// VM_Compile may have reset vm->compiled if compilation failed
-	if (!vm->compiled)
-	{
-		VM_PrepareInterpreter( vm, header );
-	}
+	VM_PrepareInterpreter( vm, header );
 
 	// free the original file
 	FS_FreeFile( header );
@@ -891,11 +880,6 @@ intptr_t QDECL VM_Call( vm_t *vm, int callnum, ... )
 			a.args[i] = va_arg(ap, int);
 		}
 		va_end(ap);
-#ifdef HAVE_VM_COMPILED
-		if ( vm->compiled )
-			r = VM_CallCompiled( vm, &a.callnum );
-		else
-#endif
 			r = VM_CallInterpreted( vm, &a.callnum );
 	}
 	--vm->callLevel;
