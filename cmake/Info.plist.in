@@ -30,6 +30,8 @@
 	<string>public.app-category.games</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>The microphone is used for in-game voice chat (VoIP).</string>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>ioquake3 looks for game servers on your local network so you can play LAN games. Online play works either way.</string>
 
 	@MACOS_APP_PLIST_URL_TYPES@
 </dict>
