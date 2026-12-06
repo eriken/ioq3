@@ -59,9 +59,8 @@ from GOG or Steam). The data isn't free, only the engine source is.
    `pak0.pk3` into `~/Library/Application Support/Quake3/missionpack/`.
 3. Open `ioquake3.app`.
 
-If a release isn't signed and notarized, macOS blocks it the first time.
-Right-click the app and choose **Open**, or allow it under
-**System Settings → Privacy & Security**.
+Releases are signed with a Developer ID and notarized by Apple, so macOS
+opens them without a security warning.
 
 Your settings, saved games and downloads are kept in
 `~/Library/Application Support/Quake3`. Add `+set fs_homepath <path>` to the
@@ -89,9 +88,14 @@ rebuild them, at the versions set in `misc/lib-versions.sh`. Build options
 such as `BUILD_SERVER`, `BUILD_GAME_QVMS` and `USE_VOIP` are listed at the top
 of `CMakeLists.txt`.
 
+Builds you make yourself aren't signed, which is fine on the Mac that built
+them. To sign a local build, see `docs/macos-codesign-notarization.txt`.
+
 Pushing a `v*` tag (for example `v1.0.0`) runs the GitHub Actions workflow,
-which builds the DMG and publishes it as a release. Signing and notarization
-are optional. See `docs/macos-codesign-notarization.txt`.
+which builds the DMG, signs it and everything in it with a Developer ID,
+notarizes it with Apple and publishes it as a release. The signing
+credentials are repository secrets, so a fork of this repository builds an
+unsigned DMG until it adds its own. The same document covers setting them up.
 
 ## More documentation
 
