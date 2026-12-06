@@ -922,6 +922,34 @@ qboolean Load_Menu(int handle) {
 	return qfalse;
 }
 
+/*
+===============
+UI_HideQuake3Switch
+
+The launcher chooses between Quake III Arena and Team Arena, so hide the
+main menu's "Quake3" entry that restarts into the base game. It shares its
+name with the other entries in the bar that the menu shows on hover, so it
+gets a name of its own.
+===============
+*/
+static void UI_HideQuake3Switch( void ) {
+	menuDef_t *menu = Menus_FindByName( "main" );
+	int i;
+
+	if ( !menu ) {
+		return;
+	}
+
+	for ( i = 0; i < menu->itemCount; i++ ) {
+		itemDef_t *item = menu->items[i];
+
+		if ( item->text && !Q_stricmp( item->text, "Quake3" ) ) {
+			item->window.name = "quake3switch";
+			item->window.flags &= ~WINDOW_VISIBLE;
+		}
+	}
+}
+
 void UI_LoadMenus(const char *menuFile, qboolean reset) {
 	pc_token_t token;
 	int handle;
@@ -967,6 +995,8 @@ void UI_LoadMenus(const char *menuFile, qboolean reset) {
 	Com_Printf("UI menu load time = %d milli seconds\n", trap_Milliseconds() - start);
 
 	trap_PC_FreeSource( handle );
+
+	UI_HideQuake3Switch();
 }
 
 void UI_Load(void) {
