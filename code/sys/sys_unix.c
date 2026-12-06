@@ -145,41 +145,6 @@ char *Sys_DefaultHomeConfigPath(void) { return Sys_DefaultHomePath(); }
 char *Sys_DefaultHomeDataPath(void)   { return Sys_DefaultHomePath(); }
 char *Sys_DefaultHomeStatePath(void)  { return Sys_DefaultHomePath(); }
 
-
-/*
-================
-Sys_SteamPath
-================
-*/
-char *Sys_SteamPath( void )
-{
-	// Steam doesn't let you install Quake 3 on Mac/Linux
-	return "";
-}
-
-/*
-================
-Sys_GogPath
-================
-*/
-char *Sys_GogPath( void )
-{
-	// GOG doesn't let you install Quake 3 on Mac/Linux
-	return "";
-}
-
-/*
-================
-Sys_MicrosoftStorePath
-================
-*/
-char* Sys_MicrosoftStorePath(void)
-{
-	// Microsoft Store doesn't exist on Mac/Linux
-	return "";
-}
-
-
 /*
 ================
 Sys_Milliseconds
