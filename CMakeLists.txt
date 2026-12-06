@@ -88,14 +88,14 @@ if(NOT PRODUCT_VERSION)
     endif()
 endif()
 
-add_compile_definitions(PRODUCT_VERSION="${PRODUCT_VERSION}")
+add_compile_definitions("$<$<COMPILE_LANGUAGE:C,OBJC>:PRODUCT_VERSION=\"${PRODUCT_VERSION}\">")
 
 # For CI to read from
 file(GENERATE OUTPUT ${CMAKE_BINARY_DIR}/version.txt CONTENT ${PRODUCT_VERSION})
 
 if(DEFINED ENV{SOURCE_DATE_EPOCH})
     string(TIMESTAMP PRODUCT_DATE "%b %d %Y" UTC)
-    add_compile_definitions(PRODUCT_DATE="${PRODUCT_DATE}")
+    add_compile_definitions("$<$<COMPILE_LANGUAGE:C,OBJC>:PRODUCT_DATE=\"${PRODUCT_DATE}\">")
 endif()
 
 set(SOURCE_DIR ${CMAKE_SOURCE_DIR}/code)
@@ -109,6 +109,7 @@ include(renderer_vulkan)
 include(client)
 include(basegame)
 include(missionpack)
+include(launcher)
 
 include(post_configure)
 include(installer)

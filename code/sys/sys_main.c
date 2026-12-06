@@ -775,7 +775,7 @@ char *Sys_ParseProtocolUri( const char *uri )
 #	if defined(DEFAULT_RELATIVE_BASEDIR)
 #		define DEFAULT_BASEDIR Sys_BinaryPathRelative(DEFAULT_RELATIVE_BASEDIR)
 #	else
-#		define DEFAULT_BASEDIR Sys_StripAppBundle(Sys_BinaryPath())
+#		define DEFAULT_BASEDIR Sys_DefaultBaseDir(Sys_BinaryPath())
 #	endif
 #endif
 

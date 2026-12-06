@@ -36,6 +36,10 @@ for Windows, Linux or other systems, use
   game is as bright as the original and gamma changes take effect at once),
   and no startup stall waiting on the microphone permission prompt (voice
   capture is off until you turn it on).
+* **A launcher.** `ioquake3.app` opens a small launcher that imports the game
+  data from your GOG or Steam copy and lets you choose _Quake III Arena_ or
+  _Team Arena_. The game, the
+  dedicated server and the game code all live inside the one app.
 * **A leaner menu.** Options that only applied to OpenGL or other platforms
   are removed. The game skips the intro movies, starts at the main menu and
   quits without the credits screens.
@@ -52,19 +56,29 @@ You need the game data from a copy of _Quake III Arena_ you own (for example
 from GOG or Steam). The data isn't free, only the engine source is.
 
 1. Download the DMG from this repository's
-   [Releases](https://github.com/eriken/ioq3/releases) page and copy the
-   `ioquake3` folder to `/Applications`.
-2. Copy `pak0.pk3` through `pak8.pk3` into
-   `~/Library/Application Support/Quake3/baseq3/`. For _Team Arena_, copy its
-   `pak0.pk3` into `~/Library/Application Support/Quake3/missionpack/`.
-3. Open `ioquake3.app`.
+   [Releases](https://github.com/eriken/ioq3/releases) page and drag
+   `ioquake3.app` to `/Applications`.
+2. Open it. The first time, it walks you through getting the game data from
+   your copy into `~/Library/Application Support/Quake3`:
+   * **GOG:** point it at the Windows installer (`setup_quake3_….exe`) or
+     the folder it's in, and it unpacks the game files with
+     [innoextract](https://constexpr.org/innoextract/).
+   * **Steam:** it gives you a [SteamCMD](https://developer.valvesoftware.com/wiki/SteamCMD)
+     command to download the Windows version in Terminal, then imports it.
+   * **Game files you already have:** pick the folder that holds `baseq3`
+     (and `missionpack` for _Team Arena_).
+
+   innoextract and SteamCMD come from [Homebrew](https://brew.sh); the
+   launcher shows the commands to install them.
+3. Click **Play**.
 
 Releases are signed with a Developer ID and notarized by Apple, so macOS
 opens them without a security warning.
 
 Your settings, saved games and downloads are kept in
-`~/Library/Application Support/Quake3`. Add `+set fs_homepath <path>` to the
-command line to use a different folder.
+`~/Library/Application Support/Quake3`. The dedicated server is
+`ioquake3.app/Contents/MacOS/ioq3ded`; give it your game data with
+`+set fs_datapath <folder>` unless the data is in that folder too.
 
 ## Building
 
@@ -78,8 +92,11 @@ cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
 cmake --build build
 ```
 
-The app ends up at `build/Release/ioquake3.app`, next to the dedicated server
-`ioq3ded` and the game modules. To build the DMG, run
+The app ends up at `build/Release/ioquake3.app`: the SwiftUI launcher
+(`code/launcher`), with the game in `Contents/Helpers`, the dedicated server
+in `Contents/MacOS` and the game modules in `Contents/Resources`. The launcher
+needs the Ninja (or Xcode) generator; configure with
+`-DBUILD_MACOS_LAUNCHER=OFF` for the plain game app. To build the DMG, run
 `cpack --config build/CPackConfig.cmake -B build/installer`.
 
 The bundled SDL 3 and MoltenVK binaries are in `code/thirdparty/libs/macos`.

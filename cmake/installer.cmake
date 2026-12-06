@@ -5,7 +5,8 @@ get_directory_property(INSTALL_TARGETS DIRECTORY
 # property (set by set_output_dirs) and call install() on them
 foreach(TARGET IN LISTS INSTALL_TARGETS)
     get_target_property(DESTINATION ${TARGET} INSTALL_DESTINATION)
-    if(NOT DESTINATION)
+    # Targets inside an app bundle are installed with the bundle
+    if(NOT DESTINATION OR DESTINATION MATCHES "\\.app/")
         continue()
     endif()
 

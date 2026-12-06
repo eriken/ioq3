@@ -50,6 +50,7 @@ char *Sys_BinaryPath( void );
 char *Sys_BinaryPathRelative( const char *relative );
 
 char *Sys_StripAppBundle( char *pwd );
+char *Sys_DefaultBaseDir( char *binaryPath );
 
 void Sys_GLimpSafeInit( void );
 void Sys_GLimpInit( void );

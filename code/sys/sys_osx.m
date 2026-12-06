@@ -24,6 +24,8 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 // Please note that this file is just some Mac-specific bits. Most of the
 // Mac OS X code is shared with other Unix platforms in sys_unix.c ...
 
+#include <sys/stat.h>
+
 #include "../qcommon/q_shared.h"
 #include "../qcommon/qcommon.h"
 #include "sys_local.h"
@@ -85,6 +87,41 @@ dialogResult_t Sys_Dialog( dialogType_t type, const char *message, const char *t
 	[alert release];
 
 	return result;
+}
+
+/*
+=================
+Sys_DefaultBaseDir
+
+The default fs_basepath for a binary in an .app bundle. When the outermost
+bundle carries game code in Contents/Resources (the launcher layout, where the
+game app sits in Contents/Helpers and the server in Contents/MacOS), that's
+the base path. Otherwise it's the folder containing the .app.
+=================
+*/
+char *Sys_DefaultBaseDir( char *binaryPath )
+{
+	static char resources[MAX_OSPATH];
+	const char *contents = strstr( binaryPath, ".app/Contents/" );
+
+	if( contents )
+	{
+		char gameDir[MAX_OSPATH];
+		struct stat st;
+		int length = contents - binaryPath + strlen( ".app/Contents/" );
+
+		if( length < (int)sizeof( resources ) - 10 )
+		{
+			Q_strncpyz( resources, binaryPath, length + 1 );
+			Q_strcat( resources, sizeof( resources ), "Resources" );
+			Com_sprintf( gameDir, sizeof( gameDir ), "%s/%s", resources, BASEGAME );
+
+			if( stat( gameDir, &st ) == 0 && S_ISDIR( st.st_mode ) )
+				return resources;
+		}
+	}
+
+	return Sys_StripAppBundle( binaryPath );
 }
 
 /*

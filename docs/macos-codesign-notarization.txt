@@ -12,8 +12,9 @@ What the workflow does when the repository variable APPLE_SIGNING is 'true':
   2. Configures CMake with APPLE_CERTIFICATE_ID set, so every binary is signed
      as it is built, with the hardened runtime and a secure timestamp: the
      server, the game modules, the renderer, the bundled SDL and MoltenVK,
-     then the app itself (cmake/platforms/macos.cmake, with the entitlements
-     in cmake/entitlements.plist).
+     then the game app (with the entitlements in cmake/entitlements.plist)
+     and last the launcher app that contains it all
+     (cmake/platforms/macos.cmake).
   3. Packages the DMG, then checks the app's signature, signs the DMG, submits
      it to Apple's notary service, staples the ticket and checks the result
      with Gatekeeper (misc/macos/ci-macos-notarize.sh). A rejected submission

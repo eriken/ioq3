@@ -256,6 +256,7 @@ static	cvar_t		*fs_gogpath;
 static	cvar_t		*fs_microsoftstorepath;
 
 static	cvar_t		*fs_basepath;
+static	cvar_t		*fs_datapath;
 static	cvar_t		*fs_basegame;
 static	cvar_t		*fs_gamedirvar;
 static	searchpath_t	*fs_searchpaths;
@@ -3365,6 +3366,7 @@ static void FS_InitPathVars( void ) {
 	FS_AddPathVar( fs_homedatapath );
 	FS_AddPathVar( fs_homestatepath );
 	FS_AddPathVar( fs_basepath );
+	FS_AddPathVar( fs_datapath );
 	FS_AddPathVar( fs_apppath );
 	FS_AddPathVar( fs_steampath );
 	FS_AddPathVar( fs_gogpath );
@@ -3397,6 +3399,9 @@ static void FS_Startup( const char *gameName )
 
 	fs_debug = Cvar_Get( "fs_debug", "0", 0 );
 	fs_basepath = Cvar_Get ("fs_basepath", Sys_DefaultInstallPath(), CVAR_INIT|CVAR_PROTECTED );
+	// Game data kept outside the install, e.g. a folder chosen in the launcher.
+	// Searched after fs_basepath, so game code shipped with the engine wins.
+	fs_datapath = Cvar_Get ("fs_datapath", "", CVAR_INIT|CVAR_PROTECTED );
 	fs_basegame = Cvar_Get ("fs_basegame", "", CVAR_INIT );
 	fs_homeconfigpath = Cvar_Get ("fs_homeconfigpath", configPath, CVAR_INIT|CVAR_PROTECTED );
 	fs_homedatapath = Cvar_Get ("fs_homedatapath", dataPath, CVAR_INIT|CVAR_PROTECTED );

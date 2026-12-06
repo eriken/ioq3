@@ -81,7 +81,7 @@ target_compile_options(         ${CLIENT_BINARY} PRIVATE ${CLIENT_COMPILE_OPTION
 target_link_libraries(          ${CLIENT_BINARY} PRIVATE ${COMMON_LIBRARIES} ${CLIENT_LIBRARIES})
 target_link_options(            ${CLIENT_BINARY} PRIVATE ${CLIENT_LINK_OPTIONS})
 
-set_output_dirs(${CLIENT_BINARY})
+set_output_dirs(${CLIENT_BINARY} SUBDIRECTORY "${CLIENT_OUTPUT_PREFIX}")
 
 if(NOT USE_RENDERER_DLOPEN)
     target_sources(${CLIENT_BINARY} PRIVATE
@@ -100,7 +100,10 @@ foreach(LIBRARY IN LISTS CLIENT_DEPLOY_LIBRARIES)
             ${LIBRARY}
             $<TARGET_FILE_DIR:${CLIENT_BINARY}>)
 
-    install(FILES ${LIBRARY} DESTINATION
-        # install() requires a relative path hence:
-        $<PATH:RELATIVE_PATH,$<TARGET_FILE_DIR:${CLIENT_BINARY}>,${CMAKE_BINARY_DIR}/$<CONFIG>>)
+    # An app bundle is installed whole, libraries included
+    if(NOT BUILD_MACOS_APP)
+        install(FILES ${LIBRARY} DESTINATION
+            # install() requires a relative path hence:
+            $<PATH:RELATIVE_PATH,$<TARGET_FILE_DIR:${CLIENT_BINARY}>,${CMAKE_BINARY_DIR}/$<CONFIG>>)
+    endif()
 endforeach()
