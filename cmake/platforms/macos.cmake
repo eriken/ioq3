@@ -14,6 +14,9 @@ list(APPEND COMMON_LIBRARIES "-framework Cocoa")
 list(APPEND CLIENT_LIBRARIES "-framework IOKit")
 
 set(CMAKE_OSX_DEPLOYMENT_TARGET 11.0)
+
+# Bundle versions are plain numbers: a release tag's "v1.0.0" becomes "1.0.0"
+string(REGEX REPLACE "^v" "" MACOS_APP_VERSION "${PRODUCT_VERSION}")
 set(CMAKE_OSX_ARCHITECTURES arm64)
 
 option(BUILD_MACOS_LAUNCHER "Wrap everything in a SwiftUI launcher app" ON)
@@ -74,8 +77,8 @@ function(finish_macos_app)
         set(MACOS_APP_GUI_IDENTIFIER ${MACOS_BUNDLE_ID}.engine)
     endif()
     set(MACOS_APP_ICON_FILE ${MACOS_ICON_FILE})
-    set(MACOS_APP_SHORT_VERSION_STRING ${PRODUCT_VERSION})
-    set(MACOS_APP_BUNDLE_VERSION ${PRODUCT_VERSION})
+    set(MACOS_APP_SHORT_VERSION_STRING ${MACOS_APP_VERSION})
+    set(MACOS_APP_BUNDLE_VERSION ${MACOS_APP_VERSION})
     set(MACOS_APP_DEPLOYMENT_TARGET ${CMAKE_OSX_DEPLOYMENT_TARGET})
     set(MACOS_APP_COPYRIGHT ${COPYRIGHT})
 
