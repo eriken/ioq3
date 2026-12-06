@@ -4,6 +4,11 @@ An unofficial fork of [ioquake3](https://github.com/ioquake/ioq3) that runs
 _Quake III Arena_ and _Team Arena_ on Apple Silicon Macs, with a Vulkan
 renderer on Metal through MoltenVK.
 
+<p align="center">
+  <img src="docs/images/launcher.png" width="720"
+       alt="The ioquake3 launcher: game data found, Quake III Arena selected, and a Play button">
+</p>
+
 **This is not ioquake3.** Nearly everything here is the work of the ioquake3
 project and its contributors, and of id Software before them. This fork takes
 their engine, merges a few changes that are still pending upstream, and trims
