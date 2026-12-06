@@ -78,29 +78,50 @@ function(finish_macos_app)
     endif()
 endfunction()
 
+# Code signing for distribution. Set APPLE_CERTIFICATE_ID to a signing
+# identity in the keychain (e.g. "Developer ID Application") when configuring;
+# see docs/macos-codesign-notarization.txt.
 if(NOT "$ENV{APPLE_CERTIFICATE_ID}" STREQUAL "")
     list(APPEND POST_CONFIGURE_FUNCTIONS codesign)
 
     function(codesign)
-        set(DEV_ID "Developer ID Application")
+        # Hardened runtime and a secure timestamp are required for notarization
+        set(CODESIGN codesign --force --options runtime --timestamp
+            --sign "$ENV{APPLE_CERTIFICATE_ID}")
 
         get_directory_property(INSTALL_TARGETS DIRECTORY
             ${CMAKE_SOURCE_DIR} BUILDSYSTEM_TARGETS)
 
-        # Code sign everything that will be installed
-        foreach(TARGET IN LISTS INSTALL_TARGETS)
-            get_target_property(DESTINATION ${TARGET} INSTALL_DESTINATION)
-            if(NOT DESTINATION)
+        # Sign every installed binary on its own; the server and game modules
+        # sit next to the app, the renderer inside it
+        foreach(INSTALL_TARGET IN LISTS INSTALL_TARGETS)
+            get_target_property(DESTINATION ${INSTALL_TARGET} INSTALL_DESTINATION)
+            if(NOT DESTINATION OR INSTALL_TARGET STREQUAL CLIENT_BINARY)
                 continue()
             endif()
 
-            add_custom_command(TARGET ${TARGET} POST_BUILD
-                COMMAND codesign --force --deep --options runtime
-                    --entitlements ${CMAKE_SOURCE_DIR}/cmake/entitlements.plist
-                    --sign "$ENV{APPLE_CERTIFICATE_ID}"
-                    "$<TARGET_FILE:${TARGET}>"
-                COMMENT "Code Signing for macOS: $<TARGET_FILE_BASE_NAME:${TARGET}>")
+            add_custom_command(TARGET ${INSTALL_TARGET} POST_BUILD
+                COMMAND ${CODESIGN} "$<TARGET_FILE:${INSTALL_TARGET}>"
+                COMMENT "Code signing $<TARGET_FILE_NAME:${INSTALL_TARGET}>")
         endforeach()
+
+        if(TARGET ${CLIENT_BINARY})
+            # Sign the bundled libraries first, then seal the app around them.
+            # The renderer is its own target, already signed above.
+            set(APP_MACOS_DIR $<TARGET_BUNDLE_CONTENT_DIR:${CLIENT_BINARY}>/MacOS)
+            foreach(LIBRARY IN LISTS CLIENT_DEPLOY_LIBRARIES)
+                get_filename_component(LIBRARY_NAME ${LIBRARY} NAME)
+                add_custom_command(TARGET ${CLIENT_BINARY} POST_BUILD
+                    COMMAND ${CODESIGN} "${APP_MACOS_DIR}/${LIBRARY_NAME}"
+                    COMMENT "Code signing ${LIBRARY_NAME}")
+            endforeach()
+
+            add_custom_command(TARGET ${CLIENT_BINARY} POST_BUILD
+                COMMAND ${CODESIGN}
+                    --entitlements ${CMAKE_SOURCE_DIR}/cmake/entitlements.plist
+                    "$<TARGET_BUNDLE_DIR:${CLIENT_BINARY}>"
+                COMMENT "Code signing ${CLIENT_BINARY}.app")
+        endif()
     endfunction()
 endif()
 

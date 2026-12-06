@@ -30,6 +30,8 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #include <string.h>
 #include <ctype.h>
 #include <errno.h>
+#include <stdlib.h>
+#include <mach-o/dyld.h>
 
 
 #ifndef DEDICATED
@@ -61,6 +63,34 @@ Sys_SetBinaryPath
 void Sys_SetBinaryPath(const char *path)
 {
 	Q_strncpyz(binaryPath, path, sizeof(binaryPath));
+}
+
+/*
+=================
+Sys_SetBinaryPathFromExecutable
+
+Use the executable's real, absolute location rather than argv[0]. A signed
+build runs with the hardened runtime, which refuses to dlopen relative paths,
+so a relative argv[0] (e.g. ./ioq3ded) would break loading the renderer,
+MoltenVK and the game modules.
+=================
+*/
+static void Sys_SetBinaryPathFromExecutable( const char *argv0 )
+{
+	char executable[ PATH_MAX ];
+	char resolved[ PATH_MAX ];
+	uint32_t size = sizeof( executable );
+
+	if( _NSGetExecutablePath( executable, &size ) == 0 &&
+		realpath( executable, resolved ) != NULL )
+	{
+		Sys_SetBinaryPath( Sys_Dirname( resolved ) );
+	}
+	else
+	{
+		Q_strncpyz( executable, argv0, sizeof( executable ) );
+		Sys_SetBinaryPath( Sys_Dirname( executable ) );
+	}
 }
 
 /*
@@ -838,7 +868,7 @@ int main( int argc, char **argv )
 		argc = 1;
 
 	Sys_ParseArgs( argc, argv );
-	Sys_SetBinaryPath( Sys_Dirname( argv[ 0 ] ) );
+	Sys_SetBinaryPathFromExecutable( argv[ 0 ] );
 	Sys_SetDefaultInstallPath( DEFAULT_BASEDIR );
 
 	// Concatenate the command line for passing to Com_Init

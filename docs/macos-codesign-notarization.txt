@@ -1,46 +1,118 @@
-Code Signing
+Signing and notarizing the DMG in CI
+====================================
 
-1. Open Keychain Access
-2. Goto Keychain Access -> Certificate Assistant -> Request a Certificate From
-   a Certificate Authority...
-3. Enter Apple Developer Account email address for User Email Address
-4. Select Request is: Saved to disk
-5. Click Continue and save the CSR to disk
+Release builds (pushed v* tags) can be signed with a Developer ID certificate
+and notarized by Apple, so macOS opens them without a Gatekeeper warning. This
+needs a paid Apple Developer Program membership.
 
-6. Sign in to account at https://developer.apple.com/account
-7. Click Certificates, then the plus icon to add a certificate
-8. Select "Developer ID Application" and click Continue
-9. Upload the previously created CSR, then download the signed certificate
+What the workflow does when the repository variable APPLE_SIGNING is 'true':
 
-10. Locate it in Finder and double click, importing it into the 'login'
-    keychain
-11. In Keychain Access, click the login keychain, then My Certificates
-12. Find the imported "Developer ID Application" certificate, then right click
-    and select Export
-13. Select to save as .p12, and set a secure password
-14. Open a command line, and run base64 -i <certificate.p12> on the exported
-    certificate
-15. Copy the output to the clipboard
+  1. Imports the certificate into a temporary keychain
+     (misc/macos/ci-macos-import-codesign-cert.sh).
+  2. Configures CMake with APPLE_CERTIFICATE_ID set, so every binary is signed
+     as it is built, with the hardened runtime and a secure timestamp: the
+     server, the game modules, the renderer, the bundled SDL and MoltenVK,
+     then the app itself (cmake/platforms/macos.cmake, with the entitlements
+     in cmake/entitlements.plist).
+  3. Packages the DMG, then checks the app's signature, signs the DMG, submits
+     it to Apple's notary service, staples the ticket and checks the result
+     with Gatekeeper (misc/macos/ci-macos-notarize.sh). A rejected submission
+     fails the build and prints Apple's log.
+  4. Deletes the temporary keychain.
 
-16. On the GitHub repo, go to Settings -> Secrets and variables -> Actions
-17. Click New repository secret and enter APPLE_CERTIFICATE_P12_BASE64 for the
-    Name
-18. Paste the contents of the clipboard for the Secret
-19. Set a secret, APPLE_CERTIFICATE_PASSWORD for the password created above
-20. Set a secret, APPLE_CERTIFICATE_ID that matches the certificate name; under
-    normal circumstances "Developer ID Application" should be sufficient
+Without APPLE_SIGNING the DMG is built unsigned, as before.
 
 
-Notarization
+1. Export the certificate
+-------------------------
 
-1. Sign in to https://account.apple.com/sign-in
-2. Create an App-Specific Password named "Notarization"
-3. Set a secret, APPLE_NOTARIZATION_USERNAME to your Apple ID
-4. Set a secret, APPLE_NOTARIZATION_PASSWORD to the newly created password
-3. Set a secret, APPLE_TEAM_ID to your Apple Developer Account Team ID, which
-   can be found in the Membership Details section at
-   https://developer.apple.com/account
+You need a "Developer ID Application" certificate in your login keychain. If
+you don't have one yet, create it at https://developer.apple.com/account under
+Certificates (or in Xcode: Settings > Accounts > Manage Certificates).
+
+  1. Open Keychain Access, choose the login keychain and My Certificates.
+  2. Find "Developer ID Application: <your name> (<team ID>)". Expand it to
+     check that its private key is there.
+  3. Right-click the certificate (not the key), choose Export, save it as a
+     .p12 file and set a strong password.
 
 
-Note: GitHub secrets cannot be retrieved in plain text, even by the repository
-owner, so securely store any values you may want to re-enter later
+2. Create an App Store Connect API key
+--------------------------------------
+
+Notarization authenticates with an API key rather than your Apple ID, so it
+doesn't depend on your password or two-factor login.
+
+  1. Sign in at https://appstoreconnect.apple.com and open
+     Users and Access > Integrations > App Store Connect API.
+  2. Under Team Keys, generate a key with the Developer role (enough for
+     notarization). Note its Key ID, and the Issuer ID shown above the list.
+  3. Download the AuthKey_<Key ID>.p8 file. Apple only lets you download it
+     once.
+
+An individual key (under Individual Keys) works too; it has no Issuer ID.
+
+
+3. Add the secrets to GitHub
+----------------------------
+
+With the GitHub CLI (gh), from the repository folder. Commands without --body
+prompt for the value or read it from a file, so it never lands in your shell
+history.
+
+  base64 -i /path/to/certificate.p12 | gh secret set APPLE_CERTIFICATE_P12_BASE64
+  gh secret set APPLE_CERTIFICATE_PASSWORD
+  gh secret set APPLE_CERTIFICATE_ID --body "Developer ID Application"
+  gh secret set APPLE_API_KEY < /path/to/AuthKey_<Key ID>.p8
+  gh secret set APPLE_API_KEY_ID --body "<Key ID>"
+  gh secret set APPLE_API_ISSUER_ID --body "<Issuer ID>"
+  gh variable set APPLE_SIGNING --body true
+
+  APPLE_CERTIFICATE_PASSWORD   the .p12 export password
+  APPLE_API_ISSUER_ID          leave out for an individual key
+
+Or add them on GitHub under Settings > Secrets and variables > Actions; the
+.p12 goes in as the output of base64 -i /path/to/certificate.p12, and the
+.p8 as the file's text.
+
+Then delete the exported .p12 and keep the .p8 somewhere safe (e.g. your
+password manager), since Apple won't let you download it again. GitHub
+won't show secrets again either.
+
+
+4. Release
+----------
+
+Push a tag, e.g.
+
+  git tag v1.0.0 && git push origin v1.0.0
+
+Notarization usually takes a few minutes. To check a downloaded DMG:
+
+  spctl --assess --type open --context context:primary-signature -v ioq3-v1.0.0.dmg
+  xcrun stapler validate ioq3-v1.0.0.dmg
+
+
+Signing locally
+---------------
+
+Set APPLE_CERTIFICATE_ID when configuring to sign a local build with an
+identity from your keychain:
+
+  APPLE_CERTIFICATE_ID="Developer ID Application" cmake -S . -B build -G Ninja
+  cmake --build build
+
+misc/macos/ci-macos-notarize.sh can notarize a locally built DMG too, with
+the same variables exported as in CI (APPLE_API_KEY holds the .p8's text).
+
+
+Notes
+-----
+
+* Signed builds run with the hardened runtime, which can't load unsigned
+  native libraries or ones signed by another team. Game code built here is
+  signed with the app; third-party mods should be loaded as QVMs (the default
+  for most mods). Loading other native mod libraries would need the
+  com.apple.security.cs.disable-library-validation entitlement.
+* The certificate expires after five years; renew it and update
+  APPLE_CERTIFICATE_P12_BASE64 and APPLE_CERTIFICATE_PASSWORD.

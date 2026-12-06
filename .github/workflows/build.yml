@@ -16,8 +16,10 @@ jobs:
       contents: write
     steps:
     - uses: actions/checkout@v7
-    # Signing and notarization need Apple secrets; enable by setting the
-    # repository variable APPLE_SIGNING to 'true' once they are configured.
+    # Signing and notarization need the Apple secrets listed in
+    # docs/macos-codesign-notarization.txt; turn them on by setting the
+    # repository variable APPLE_SIGNING to 'true'. Without it the DMG is
+    # built unsigned.
     - name: Import Code Signing Certificate
       if: vars.APPLE_SIGNING == 'true'
       run: |
@@ -56,20 +58,23 @@ jobs:
         mkdir -p dist
         mv build/installer/*.dmg dist/
         ls -l dist
-    - name: Notarize
+    - name: Sign and Notarize DMG
       if: vars.APPLE_SIGNING == 'true'
       run: |
         misc/macos/ci-macos-notarize.sh dist/*.dmg
       env:
-        APPLE_NOTARIZATION_USERNAME: ${{ secrets.APPLE_NOTARIZATION_USERNAME }}
-        APPLE_NOTARIZATION_PASSWORD: ${{ secrets.APPLE_NOTARIZATION_PASSWORD }}
-        APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+        APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+        APPLE_API_ISSUER_ID: ${{ secrets.APPLE_API_ISSUER_ID }}
     - name: Upload
       uses: actions/upload-artifact@v7
       with:
         name: ${{ github.event.repository.name }}-macOS-${{ steps.configure.outputs.version }}
         path: dist/*.dmg
         if-no-files-found: error
+    - name: Remove Signing Keychain
+      if: always() && vars.APPLE_SIGNING == 'true'
+      run: security delete-keychain "${RUNNER_TEMP}/build.keychain-db" || true
     - name: Publish Release
       if: github.ref_type == 'tag'
       uses: softprops/action-gh-release@v3
