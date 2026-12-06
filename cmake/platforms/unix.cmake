@@ -1,8 +1,4 @@
-# Unix specific settings (this includes macOS)
-
-if(NOT UNIX)
-    return()
-endif()
+# POSIX settings shared by the macOS client and dedicated server
 
 list(APPEND SYSTEM_PLATFORM_SOURCES ${SOURCE_DIR}/sys/sys_unix.c)
 

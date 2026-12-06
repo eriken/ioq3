@@ -30,12 +30,7 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
   #include <curl/curl.h>
 #endif
 
-#ifdef __APPLE__
-  #define DEFAULT_CURL_LIB "libcurl.dylib"
-#else
-  #define DEFAULT_CURL_LIB "libcurl.so.4"
-  #define ALTERNATE_CURL_LIB "libcurl.so.3"
-#endif
+#define DEFAULT_CURL_LIB "libcurl.dylib"
 
 #include "../sys/sys_loadlib.h"
 

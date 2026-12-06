@@ -31,9 +31,6 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #include <ctype.h>
 #include <errno.h>
 
-#ifdef __EMSCRIPTEN__
-#include <emscripten/emscripten.h>
-#endif
 
 #ifndef DEDICATED
 #ifdef USE_INTERNAL_SDL_HEADERS
@@ -766,10 +763,8 @@ char *Sys_ParseProtocolUri( const char *uri )
 #ifndef DEFAULT_BASEDIR
 #	if defined(DEFAULT_RELATIVE_BASEDIR)
 #		define DEFAULT_BASEDIR Sys_BinaryPathRelative(DEFAULT_RELATIVE_BASEDIR)
-#	elif defined(__APPLE__)
-#		define DEFAULT_BASEDIR Sys_StripAppBundle(Sys_BinaryPath())
 #	else
-#		define DEFAULT_BASEDIR Sys_BinaryPath()
+#		define DEFAULT_BASEDIR Sys_StripAppBundle(Sys_BinaryPath())
 #	endif
 #endif
 
@@ -857,11 +852,9 @@ int main( int argc, char **argv )
 	// Set the initial time base
 	Sys_Milliseconds( );
 
-#ifdef __APPLE__
 	// This is passed if we are launched by double-clicking
 	if ( argc >= 2 && Q_strncmp ( argv[1], "-psn", 4 ) == 0 )
 		argc = 1;
-#endif
 
 	Sys_ParseArgs( argc, argv );
 	Sys_SetBinaryPath( Sys_Dirname( argv[ 0 ] ) );
@@ -916,14 +909,10 @@ int main( int argc, char **argv )
 	signal( SIGTERM, Sys_SigHandler );
 	signal( SIGINT, Sys_SigHandler );
 
-#ifdef __EMSCRIPTEN__
-	emscripten_set_main_loop( Com_Frame, 0, 1 );
-#else
 	while( 1 )
 	{
 		Com_Frame( );
 	}
-#endif
 
 	return 0;
 }

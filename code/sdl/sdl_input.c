@@ -261,13 +261,8 @@ static keyNum_t IN_TranslateSDLToQ3Key( const SDL_KeyboardEvent *keyEvent, qbool
 			case SDLK_LCTRL:
 			case SDLK_RCTRL:        key = K_CTRL;          break;
 
-#ifdef __APPLE__
 			case SDLK_RGUI:
 			case SDLK_LGUI:         key = K_COMMAND;       break;
-#else
-			case SDLK_RGUI:
-			case SDLK_LGUI:         key = K_SUPER;         break;
-#endif
 
 			case SDLK_RALT:
 			case SDLK_LALT:         key = K_ALT;           break;

@@ -272,7 +272,6 @@ static int VKimp_SetMode(int mode, qboolean fullscreen)
  */
 static int vk_loadLibrary( void )
 {
-#ifdef __APPLE__
 	static const char *paths[] = {
 		"@executable_path/libvulkan.1.dylib",
 		"@executable_path/libMoltenVK.dylib",
@@ -292,12 +291,10 @@ static int vk_loadLibrary( void )
 	// also called from vk_isSupported, before R_Register creates the cvar
 	const char **search = ri.Cvar_VariableIntegerValue( "r_vkValidation" ) ? validationPaths : paths;
 	int i;
-#endif
 
 	if ( SDL_Vulkan_LoadLibrary( NULL ) )
 		return 0;
 
-#ifdef __APPLE__
 	for ( i = 0; i < ARRAY_LEN( paths ); i++ )
 	{
 		if ( SDL_Vulkan_LoadLibrary( search[i] ) )
@@ -306,7 +303,6 @@ static int vk_loadLibrary( void )
 			return 0;
 		}
 	}
-#endif
 
 	return -1;
 }

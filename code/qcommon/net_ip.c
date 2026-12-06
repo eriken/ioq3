@@ -23,47 +23,6 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #include "../qcommon/q_shared.h"
 #include "../qcommon/qcommon.h"
 
-#ifdef _WIN32
-#	include <winsock2.h>
-#	include <ws2tcpip.h>
-#	if WINVER < 0x501
-#		ifdef __MINGW32__
-			// wspiapi.h isn't available on MinGW, so if it's
-			// present it's because the end user has added it
-			// and we should look for it in our tree
-#			include "wspiapi.h"
-#		else
-#			include <wspiapi.h>
-#		endif
-#	else
-#		include <ws2spi.h>
-#	endif
-
-typedef int socklen_t;
-#	ifdef ADDRESS_FAMILY
-#		define sa_family_t	ADDRESS_FAMILY
-#	else
-typedef unsigned short sa_family_t;
-#	endif
-
-// Undefine existing real error codes and replace
-// with our pretend compatibility layer ones
-#	undef EAGAIN
-#	undef EADDRNOTAVAIL
-#	undef EAFNOSUPPORT
-#	undef ECONNRESET
-
-#	define EAGAIN					WSAEWOULDBLOCK
-#	define EADDRNOTAVAIL	WSAEADDRNOTAVAIL
-#	define EAFNOSUPPORT		WSAEAFNOSUPPORT
-#	define ECONNRESET			WSAECONNRESET
-typedef u_long	ioctlarg_t;
-#	define socketError		WSAGetLastError( )
-
-static WSADATA	winsockdata;
-static qboolean	winsockInitialized = qfalse;
-
-#else
 
 #	if MAC_OS_X_VERSION_MIN_REQUIRED == 1020
 		// needed for socklen_t on OSX 10.2
@@ -80,13 +39,8 @@ static qboolean	winsockInitialized = qfalse;
 #	include <sys/types.h>
 #	include <sys/time.h>
 #	include <unistd.h>
-#	if !defined(__sun) && !defined(__sgi)
 #		include <ifaddrs.h>
-#	endif
 
-#	ifdef __sun
-#		include <sys/filio.h>
-#	endif
 
 typedef int SOCKET;
 #	define INVALID_SOCKET		-1
@@ -96,7 +50,6 @@ typedef int SOCKET;
 typedef int	ioctlarg_t;
 #	define socketError			errno
 
-#endif
 
 static qboolean usingSocks = qfalse;
 static int networkingEnabled = 0;
@@ -162,58 +115,7 @@ NET_ErrorString
 ====================
 */
 char *NET_ErrorString( void ) {
-#ifdef _WIN32
-	//FIXME: replace with FormatMessage?
-	switch( socketError ) {
-		case WSAEINTR: return "WSAEINTR";
-		case WSAEBADF: return "WSAEBADF";
-		case WSAEACCES: return "WSAEACCES";
-		case WSAEDISCON: return "WSAEDISCON";
-		case WSAEFAULT: return "WSAEFAULT";
-		case WSAEINVAL: return "WSAEINVAL";
-		case WSAEMFILE: return "WSAEMFILE";
-		case WSAEWOULDBLOCK: return "WSAEWOULDBLOCK";
-		case WSAEINPROGRESS: return "WSAEINPROGRESS";
-		case WSAEALREADY: return "WSAEALREADY";
-		case WSAENOTSOCK: return "WSAENOTSOCK";
-		case WSAEDESTADDRREQ: return "WSAEDESTADDRREQ";
-		case WSAEMSGSIZE: return "WSAEMSGSIZE";
-		case WSAEPROTOTYPE: return "WSAEPROTOTYPE";
-		case WSAENOPROTOOPT: return "WSAENOPROTOOPT";
-		case WSAEPROTONOSUPPORT: return "WSAEPROTONOSUPPORT";
-		case WSAESOCKTNOSUPPORT: return "WSAESOCKTNOSUPPORT";
-		case WSAEOPNOTSUPP: return "WSAEOPNOTSUPP";
-		case WSAEPFNOSUPPORT: return "WSAEPFNOSUPPORT";
-		case WSAEAFNOSUPPORT: return "WSAEAFNOSUPPORT";
-		case WSAEADDRINUSE: return "WSAEADDRINUSE";
-		case WSAEADDRNOTAVAIL: return "WSAEADDRNOTAVAIL";
-		case WSAENETDOWN: return "WSAENETDOWN";
-		case WSAENETUNREACH: return "WSAENETUNREACH";
-		case WSAENETRESET: return "WSAENETRESET";
-		case WSAECONNABORTED: return "WSWSAECONNABORTEDAEINTR";
-		case WSAECONNRESET: return "WSAECONNRESET";
-		case WSAENOBUFS: return "WSAENOBUFS";
-		case WSAEISCONN: return "WSAEISCONN";
-		case WSAENOTCONN: return "WSAENOTCONN";
-		case WSAESHUTDOWN: return "WSAESHUTDOWN";
-		case WSAETOOMANYREFS: return "WSAETOOMANYREFS";
-		case WSAETIMEDOUT: return "WSAETIMEDOUT";
-		case WSAECONNREFUSED: return "WSAECONNREFUSED";
-		case WSAELOOP: return "WSAELOOP";
-		case WSAENAMETOOLONG: return "WSAENAMETOOLONG";
-		case WSAEHOSTDOWN: return "WSAEHOSTDOWN";
-		case WSASYSNOTREADY: return "WSASYSNOTREADY";
-		case WSAVERNOTSUPPORTED: return "WSAVERNOTSUPPORTED";
-		case WSANOTINITIALISED: return "WSANOTINITIALISED";
-		case WSAHOST_NOT_FOUND: return "WSAHOST_NOT_FOUND";
-		case WSATRY_AGAIN: return "WSATRY_AGAIN";
-		case WSANO_RECOVERY: return "WSANO_RECOVERY";
-		case WSANO_DATA: return "WSANO_DATA";
-		default: return "NO ERROR";
-	}
-#else
 	return strerror(socketError);
-#endif
 }
 
 static void NetadrToSockadr( netadr_t *a, struct sockaddr *s ) {
@@ -987,11 +889,7 @@ void NET_SetMulticast6(void)
 
 	if(*net_mcast6iface->string)
 	{
-#ifdef _WIN32
-		curgroup.ipv6mr_interface = net_mcast6iface->integer;
-#else
 		curgroup.ipv6mr_interface = if_nametoindex(net_mcast6iface->string);
-#endif
 	}
 	else
 		curgroup.ipv6mr_interface = 0;
@@ -1275,7 +1173,6 @@ static void NET_AddLocalAddress(char *ifname, struct sockaddr *addr, struct sock
 	}
 }
 
-#if defined(__linux__) || defined(__APPLE__) || defined(__BSD__)
 static void NET_GetLocalAddress(void)
 {
 	struct ifaddrs *ifap, *search;
@@ -1298,56 +1195,6 @@ static void NET_GetLocalAddress(void)
 		Sys_ShowIP();
 	}
 }
-#else
-static void NET_GetLocalAddress( void ) {
-	char				hostname[256];
-	struct addrinfo	hint;
-	struct addrinfo	*res = NULL;
-
-	numIP = 0;
-
-	if(gethostname( hostname, 256 ) == SOCKET_ERROR)
-		return;
-
-	Com_Printf( "Hostname: %s\n", hostname );
-	
-	memset(&hint, 0, sizeof(hint));
-	
-	hint.ai_family = AF_UNSPEC;
-	hint.ai_socktype = SOCK_DGRAM;
-	
-	if(!getaddrinfo(hostname, NULL, &hint, &res))
-	{
-		struct sockaddr_in mask4;
-		struct sockaddr_in6 mask6;
-		struct addrinfo *search;
-	
-		/* On operating systems where it's more difficult to find out the configured interfaces, we'll just assume a
-		 * netmask with all bits set. */
-	
-		memset(&mask4, 0, sizeof(mask4));
-		memset(&mask6, 0, sizeof(mask6));
-		mask4.sin_family = AF_INET;
-		memset(&mask4.sin_addr.s_addr, 0xFF, sizeof(mask4.sin_addr.s_addr));
-		mask6.sin6_family = AF_INET6;
-		memset(&mask6.sin6_addr, 0xFF, sizeof(mask6.sin6_addr));
-
-		// add all IPs from returned list.
-		for(search = res; search; search = search->ai_next)
-		{
-			if(search->ai_family == AF_INET)
-				NET_AddLocalAddress("", search->ai_addr, (struct sockaddr *) &mask4);
-			else if(search->ai_family == AF_INET6)
-				NET_AddLocalAddress("", search->ai_addr, (struct sockaddr *) &mask6);
-		}
-	
-		Sys_ShowIP();
-	}
-	
-	if(res)
-		freeaddrinfo(res);
-}
-#endif
 
 /*
 ====================
@@ -1457,11 +1304,7 @@ static qboolean NET_GetCvars( void ) {
 	modified += net_mcast6addr->modified;
 	net_mcast6addr->modified = qfalse;
 
-#ifdef _WIN32
-	net_mcast6iface = Cvar_Get( "net_mcast6iface", "0", CVAR_LATCH | CVAR_ARCHIVE );
-#else
 	net_mcast6iface = Cvar_Get( "net_mcast6iface", "", CVAR_LATCH | CVAR_ARCHIVE );
-#endif
 	modified += net_mcast6iface->modified;
 	net_mcast6iface->modified = qfalse;
 
@@ -1578,18 +1421,6 @@ NET_Init
 ====================
 */
 void NET_Init( void ) {
-#ifdef _WIN32
-	int		r;
-
-	r = WSAStartup( MAKEWORD( 1, 1 ), &winsockdata );
-	if( r ) {
-		Com_Printf( "WARNING: Winsock initialization failed, returned %d\n", r );
-		return;
-	}
-
-	winsockInitialized = qtrue;
-	Com_Printf( "Winsock Initialized\n" );
-#endif
 
 	NET_Config( qtrue );
 	
@@ -1609,10 +1440,6 @@ void NET_Shutdown( void ) {
 
 	NET_Config( qfalse );
 
-#ifdef _WIN32
-	WSACleanup();
-	winsockInitialized = qfalse;
-#endif
 }
 
 /*
@@ -1685,14 +1512,6 @@ void NET_Sleep(int msec)
 			highestfd = ip6_socket;
 	}
 
-#ifdef _WIN32
-	if(highestfd == INVALID_SOCKET)
-	{
-		// windows ain't happy when select is called without valid FDs
-		SleepEx(msec, 0);
-		return;
-	}
-#endif
 
 	timeout.tv_sec = msec/1000;
 	timeout.tv_usec = (msec%1000)*1000;

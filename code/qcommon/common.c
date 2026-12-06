@@ -24,12 +24,8 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #include "q_shared.h"
 #include "qcommon.h"
 #include <setjmp.h>
-#ifndef _WIN32
 #include <netinet/in.h>
 #include <sys/stat.h> // umask
-#else
-#include <winsock.h>
-#endif
 
 int demo_protocols[] =
 { 67, 66, 0 };
@@ -62,7 +58,6 @@ cvar_t	*com_timescale;
 cvar_t	*com_fixedtime;
 cvar_t	*com_journal;
 cvar_t	*com_maxfps;
-cvar_t	*com_altivec;
 cvar_t	*com_timedemo;
 cvar_t	*com_sv_running;
 cvar_t	*com_cl_running;
@@ -100,10 +95,6 @@ cvar_t  *con_autochat;
 
 #if idx64
 	int (*Q_VMftol)(void);
-#elif id386
-	long (QDECL *Q_ftol)(float f);
-	int (QDECL *Q_VMftol)(void);
-	void (QDECL *Q_SnapVector)(vec3_t vec);
 #endif
 
 // com_speeds times
@@ -2533,9 +2524,7 @@ static void Com_WriteCDKey( const char *filename, const char *ikey ) {
 	fileHandle_t	f;
 	char			fbuffer[MAX_OSPATH];
 	char			key[17];
-#ifndef _WIN32
 	mode_t			savedumask;
-#endif
 
 
 	Com_sprintf(fbuffer, sizeof(fbuffer), "%s/q3key", filename);
@@ -2547,9 +2536,7 @@ static void Com_WriteCDKey( const char *filename, const char *ikey ) {
 		return;
 	}
 
-#ifndef _WIN32
 	savedumask = umask(0077);
-#endif
 	f = FS_BaseDir_FOpenFileWrite_HomeState( fbuffer );
 	if ( !f ) {
 		Com_Printf ("Couldn't write CD key to %s.\n", fbuffer );
@@ -2566,32 +2553,11 @@ static void Com_WriteCDKey( const char *filename, const char *ikey ) {
 
 	FS_FCloseFile( f );
 out:
-#ifndef _WIN32
 	umask(savedumask);
-#else
-	;
-#endif
 }
 #endif
 
 #endif // STANDALONE
-
-static void Com_DetectAltivec(void)
-{
-	// Only detect if user hasn't forcibly disabled it.
-	if (com_altivec->integer) {
-		static qboolean altivec = qfalse;
-		static qboolean detected = qfalse;
-		if (!detected) {
-			altivec = !!( Sys_GetProcessorFeatures( ) & CF_ALTIVEC );
-			detected = qtrue;
-		}
-
-		if (!altivec) {
-			Cvar_Set( "com_altivec", "0" );  // we don't have it! Disable support!
-		}
-	}
-}
 
 /*
 =================
@@ -2749,15 +2715,7 @@ void Com_Init( char *commandLine ) {
 	//
 	// init commands and vars
 	//
-	com_altivec = Cvar_Get ("com_altivec", "1", CVAR_ARCHIVE);
-#ifdef __EMSCRIPTEN__
-	// Under Emscripten the browser handles throttling the frame rate.
-	// Manual framerate throttling interacts poorly with Emscripten's
-	// browser-driven event loop. So default throttling to off.
-	com_maxfps = Cvar_Get ("com_maxfps", "0", CVAR_ARCHIVE);
-#else
 	com_maxfps = Cvar_Get ("com_maxfps", "85", CVAR_ARCHIVE);
-#endif
 	com_blood = Cvar_Get ("com_blood", "1", CVAR_ARCHIVE);
 
 	com_logfile = Cvar_Get ("logfile", "0", CVAR_TEMP );
@@ -2843,10 +2801,6 @@ void Com_Init( char *commandLine ) {
 	com_fullyInitialized = qtrue;
 
 	// always set the cvar, but only print the info if it makes sense.
-	Com_DetectAltivec();
-#if idppc
-	Com_Printf ("Altivec support is %s\n", com_altivec->integer ? "enabled" : "disabled");
-#endif
 
 	com_pipefile = Cvar_Get( "com_pipefile", "", CVAR_ARCHIVE|CVAR_LATCH );
 	if( com_pipefile->string[0] )
@@ -3158,12 +3112,6 @@ void Com_Frame( void ) {
 	msec = com_frameTime - lastTime;
 
 	Cbuf_Execute ();
-
-	if (com_altivec->modified)
-	{
-		Com_DetectAltivec();
-		com_altivec->modified = qfalse;
-	}
 
 	// mess with msec if needed
 	msec = Com_ModifyMsec(msec);

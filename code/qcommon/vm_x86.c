@@ -25,12 +25,6 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 
 #include "vm_local.h"
 
-#ifdef _WIN32
-  #include <windows.h>
-#else
-  #ifdef __FreeBSD__
-  #include <sys/types.h>
-  #endif
 
   #include <sys/mman.h> // for PROT_ stuff
 
@@ -42,7 +36,6 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
   #ifndef MAP_ANONYMOUS
     #define MAP_ANONYMOUS MAP_ANON
   #endif
-#endif
 
 static void VM_Destroy_Compiled(vm_t* self);
 
@@ -1653,11 +1646,6 @@ void VM_Compile(vm_t *vm, vmHeader_t *header)
 	vm->codeBase = mmap(NULL, compiledOfs, PROT_WRITE, MAP_SHARED|MAP_ANONYMOUS, -1, 0);
 	if(vm->codeBase == MAP_FAILED)
 		Com_Error(ERR_FATAL, "VM_CompileX86: can't mmap memory");
-#elif _WIN32
-	// allocate memory with EXECUTE permissions under windows.
-	vm->codeBase = VirtualAlloc(NULL, compiledOfs, MEM_COMMIT, PAGE_EXECUTE_READWRITE);
-	if(!vm->codeBase)
-		Com_Error(ERR_FATAL, "VM_CompileX86: VirtualAlloc failed");
 #else
 	vm->codeBase = malloc(compiledOfs);
 	if(!vm->codeBase)
@@ -1669,14 +1657,6 @@ void VM_Compile(vm_t *vm, vmHeader_t *header)
 #ifdef VM_X86_MMAP
 	if(mprotect(vm->codeBase, compiledOfs, PROT_READ|PROT_EXEC))
 		Com_Error(ERR_FATAL, "VM_CompileX86: mprotect failed");
-#elif _WIN32
-	{
-		DWORD oldProtect = 0;
-		
-		// remove write permissions.
-		if(!VirtualProtect(vm->codeBase, compiledOfs, PAGE_EXECUTE_READ, &oldProtect))
-			Com_Error(ERR_FATAL, "VM_CompileX86: VirtualProtect failed");
-	}
 #endif
 
 	Z_Free( code );
@@ -1696,8 +1676,6 @@ void VM_Destroy_Compiled(vm_t* self)
 {
 #ifdef VM_X86_MMAP
 	munmap(self->codeBase, self->codeLength);
-#elif _WIN32
-	VirtualFree(self->codeBase, 0, MEM_RELEASE);
 #else
 	free(self->codeBase);
 #endif
@@ -1711,9 +1689,6 @@ This function is called directly by the generated code
 ==============
 */
 
-#if defined(_MSC_VER) && defined(idx64)
-extern uint8_t qvmcall64(int *programStack, int *opStack, intptr_t *instructionPointers, byte *dataBase);
-#endif
 
 int VM_CallCompiled(vm_t *vm, int *args)
 {
@@ -1750,28 +1725,7 @@ int VM_CallCompiled(vm_t *vm, int *args)
 	*opStack = 0xDEADBEEF;
 	opStackOfs = 0;
 
-#ifdef _MSC_VER
-  #if idx64
-	opStackOfs = qvmcall64(&programStack, opStack, vm->instructionPointers, vm->dataBase);
-  #else
-	__asm
-	{
-		pushad
-
-		mov	esi, dword ptr programStack
-		mov	edi, dword ptr opStack
-		mov	ebx, dword ptr opStackOfs
-
-		call	entryPoint
-
-		mov	dword ptr opStackOfs, ebx
-		mov	dword ptr opStack, edi
-		mov	dword ptr programStack, esi
-		
-		popad
-	}
-  #endif		
-#elif idx64
+#if   idx64
 	__asm__ volatile(
 		"movq %5, %%rax\n"
 		"movq %3, %%r8\n"

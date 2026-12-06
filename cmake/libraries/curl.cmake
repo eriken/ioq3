@@ -1,4 +1,4 @@
-if(NOT USE_HTTP OR WIN32)
+if(NOT USE_HTTP)
     return()
 endif()
 

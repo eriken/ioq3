@@ -80,22 +80,5 @@ prepare "https://github.com/libsdl-org/SDL/releases/download/release-${SDL_VERSI
     "" \
     "\./include/.*\.h"
 
-TMPDIR=$(mktemp -d)
-cd ${TMPDIR}
-
-curl -sL "https://github.com/libsdl-org/SDL/releases/download/release-${SDL_VERSION}/SDL3-devel-${SDL_VERSION}-mingw.tar.gz" | tar -xvz
-curl -sL "https://github.com/libsdl-org/SDL/releases/download/release-${SDL_VERSION}/SDL3-devel-${SDL_VERSION}-VC.zip" \
-     -o temp.zip && unzip -o temp.zip && rm temp.zip
-
-mkdir -p ${CODE}/libs/win32/
-cp ${TMPDIR}/SDL3-${SDL_VERSION}/lib/x86/SDL3.dll ${CODE}/libs/win32/
-cp ${TMPDIR}/SDL3-${SDL_VERSION}/lib/x86/SDL3.lib ${CODE}/libs/win32/
-cp ${TMPDIR}/SDL3-${SDL_VERSION}/i686-w64-mingw32/lib/libSDL3.dll.a ${CODE}/libs/win32/
-
-mkdir -p ${CODE}/libs/win64/
-cp ${TMPDIR}/SDL3-${SDL_VERSION}/lib/x64/SDL3.dll ${CODE}/libs/win64/
-cp ${TMPDIR}/SDL3-${SDL_VERSION}/lib/x64/SDL3.lib ${CODE}/libs/win64/
-cp ${TMPDIR}/SDL3-${SDL_VERSION}/x86_64-w64-mingw32/lib/libSDL3.dll.a ${CODE}/libs/win64/
-
-cd
-rm -r ${TMPDIR}
+# The macOS SDL and MoltenVK binaries come from misc/macos/build-macos-sdl.sh
+# and misc/macos/fetch-macos-moltenvk.sh.

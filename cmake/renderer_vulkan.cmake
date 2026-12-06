@@ -111,9 +111,7 @@ else()
     find_path(VULKAN_INCLUDE_DIR vulkan/vulkan.h)
     if(NOT VULKAN_INCLUDE_DIR)
         message(FATAL_ERROR "System Vulkan headers not found. "
-            "Install vulkan-headers (e.g. 'brew install vulkan-headers' on macOS, "
-            "'sudo apt install libvulkan-dev' on Debian/Ubuntu, "
-            "'sudo dnf install vulkan-headers' on Fedora) "
+            "Install vulkan-headers (e.g. 'brew install vulkan-headers') "
             "or set USE_INTERNAL_VULKAN_HEADERS=ON to use the bundled copy.")
     endif()
     set(VULKAN_INCLUDE_DIRS ${VULKAN_INCLUDE_DIR})
@@ -141,7 +139,7 @@ endif()
 
 # On macOS the renderer runs on MoltenVK; ship it next to the executable,
 # where vk_loadLibrary looks first, so no Vulkan install is needed.
-if(APPLE AND USE_INTERNAL_MOLTENVK)
+if(USE_INTERNAL_MOLTENVK)
     list(APPEND CLIENT_DEPLOY_LIBRARIES
         ${SOURCE_DIR}/thirdparty/libs/macos/libMoltenVK.dylib)
 endif()

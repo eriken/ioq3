@@ -20,19 +20,11 @@
 
 */
 
-#ifdef WIN32
-#include <windows.h>
-#define uint32_t UINT32
-#else
 #include <unistd.h>
-#ifdef __sun
-#define _POSIX_C_SOURCE 199309L
-#endif
 #include <sys/mman.h>
 #include <sys/types.h>
 #include <sys/stat.h>
 #include <sys/time.h>
-#endif
 
 #include <fcntl.h>
 #include <stdint.h>
@@ -66,9 +58,6 @@ typedef struct
 
 static LinkedMem *lm = NULL;
 
-#ifdef WIN32
-static HANDLE hMapObject = NULL;
-#else
 static int32_t GetTickCount(void)
 {
 	struct timeval tv;
@@ -76,25 +65,9 @@ static int32_t GetTickCount(void)
 
 	return tv.tv_usec / 1000 + tv.tv_sec * 1000;
 }
-#endif
 
 int mumble_link(const char* name)
 {
-#ifdef WIN32
-	if(lm)
-		return 0;
-
-	hMapObject = OpenFileMappingW(FILE_MAP_ALL_ACCESS, FALSE, L"MumbleLink");
-	if (hMapObject == NULL)
-		return -1;
-
-	lm = (LinkedMem *) MapViewOfFile(hMapObject, FILE_MAP_ALL_ACCESS, 0, 0, sizeof(LinkedMem));
-	if (lm == NULL) {
-		CloseHandle(hMapObject);
-		hMapObject = NULL;
-		return -1;
-	}
-#else
 	char file[256];
 	int shmfd;
 	if(lm)
@@ -113,7 +86,6 @@ int mumble_link(const char* name)
 		return -1;
 	}
 	close(shmfd);
-#endif
 	memset(lm, 0, sizeof(LinkedMem));
 	mbstowcs(lm->name, name, sizeof(lm->name) / sizeof(wchar_t));
 
@@ -172,13 +144,7 @@ void mumble_unlink(void)
 {
 	if(!lm)
 		return;
-#ifdef WIN32
-	UnmapViewOfFile(lm);
-	CloseHandle(hMapObject);
-	hMapObject = NULL;
-#else
 	munmap(lm, sizeof(LinkedMem));
-#endif
 	lm = NULL;
 }
 

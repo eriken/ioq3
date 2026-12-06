@@ -8,35 +8,13 @@ is licensed under the GPLv2. Do not mingle code, please!
 #    error The build system should have defined AUTOUPDATER_BIN
 #  endif
 
-#  ifdef _WIN32
-#    define WIN32_LEAN_AND_MEAN 1
-#    include <windows.h>
-#  else
 #    include <unistd.h>
-#  endif
 
 #  include <stdio.h>
 #  include <string.h>
 
 void Sys_LaunchAutoupdater(int argc, char **argv)
 {
-	#ifdef _WIN32
-	/* We don't need the Unix pipe() tapdance here because Windows lets children wait on parent processes. */
-	PROCESS_INFORMATION procinfo;
-	STARTUPINFO startinfo;
-	char cmdline[128];
-	memset(&procinfo, '\0', sizeof (procinfo));
-	memset(&startinfo, '\0', sizeof (startinfo));
-	startinfo.cb = sizeof (startinfo);
-	sprintf(cmdline, "" AUTOUPDATER_BIN " --waitpid %u", (unsigned int) GetCurrentProcessId());
-
-	if (CreateProcessA(AUTOUPDATER_BIN, cmdline, NULL, NULL, FALSE, CREATE_NO_WINDOW, NULL, NULL, &startinfo, &procinfo))
-	{
-		/* close handles now so child cleans up immediately if nothing to do */
-		CloseHandle(procinfo.hProcess);
-		CloseHandle(procinfo.hThread);
-	}
-	#else
 	int updater_pipes[2];
 	if (pipe(updater_pipes) == 0)
 	{
@@ -58,11 +36,9 @@ void Sys_LaunchAutoupdater(int argc, char **argv)
 				if (chdir(argv[0]) == -1) {
 					_exit(1);  /* oh well. */
 				}
-				#ifdef __APPLE__
 				if (chdir("../..") == -1) {  /* put this at base of app bundle so paths make sense later. */
 					_exit(1);  /* oh well. */
 				}
-				#endif
 				snprintf(pidstr, sizeof (pidstr), "%lld", (long long) getppid());
 				execl(AUTOUPDATER_BIN, AUTOUPDATER_BIN, "--waitpid", pidstr, NULL);
 			}
@@ -74,7 +50,6 @@ void Sys_LaunchAutoupdater(int argc, char **argv)
 			close(updater_pipes[0]);
 		}
 	}
-	#endif
 }
 
 #endif /* USE_AUTOUPDATER */

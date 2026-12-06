@@ -315,14 +315,6 @@ char lastValidGame[MAX_OSPATH];
 FILE*		missingFiles = NULL;
 #endif
 
-/* C99 defines __func__ */
-#if __STDC_VERSION__ < 199901L
-#  if __GNUC__ >= 2 || _MSC_VER >= 1300
-#    define __func__ __FUNCTION__
-#  else
-#    define __func__ "(unknown)"
-#  endif
-#endif
 
 /*
 ==============
@@ -3414,9 +3406,7 @@ static void FS_Startup( const char *gameName )
 	fs_gogpath = Cvar_Get ("fs_gogpath", Sys_GogPath(), CVAR_INIT|CVAR_PROTECTED );
 	fs_microsoftstorepath = Cvar_Get ("fs_microsoftstorepath", Sys_MicrosoftStorePath(), CVAR_INIT|CVAR_PROTECTED );
 
-#ifdef __APPLE__
 	fs_apppath = Cvar_Get ("fs_apppath", Sys_DefaultAppPath(), CVAR_INIT|CVAR_PROTECTED );
-#endif
 
 	FS_InitPathVars( );
 
@@ -3701,20 +3691,10 @@ static void FS_CheckPak0( void )
 		}
 	}
 
-#if defined(__linux__)
-	{
-		const char *p;
-
-		// Users can't write to the default Flatpak fs_basepath
-		if( ( p = getenv( "FLATPAK_ID" ) ) != NULL && *p != '\0' )
-			installHome = qtrue;
-	}
-#elif defined(__APPLE__)
 	// If we're running from an .app, it makes more sense to recommend
 	// using fs_homepath as fs_basepath is likely not suitable
 	if( strstr( fs_apppath->string, "Contents/MacOS" ) )
 		installHome = qtrue;
-#endif
 
 	if(installHome)
 		installPath = fs_homedatapath->string;

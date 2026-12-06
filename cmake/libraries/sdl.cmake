@@ -4,44 +4,16 @@ endif()
 
 set(INTERNAL_SDL_DIR ${SOURCE_DIR}/thirdparty/SDL3-${SDL_VERSION})
 
-include(utils/arch)
-
-if(WIN32 OR APPLE)
-    # On Windows and macOS we have internal SDL binaries we can use
-    set(HAVE_INTERNAL_SDL true)
-endif()
-
-if(USE_INTERNAL_SDL AND HAVE_INTERNAL_SDL)
+if(USE_INTERNAL_SDL)
+    # Universal (arm64 + x86_64) SDL binary shipped in the app bundle
     set(SDL3_INCLUDE_DIRS ${INTERNAL_SDL_DIR}/include)
     list(APPEND CLIENT_DEFINITIONS USE_INTERNAL_SDL_HEADERS)
     list(APPEND RENDERER_DEFINITIONS USE_INTERNAL_SDL_HEADERS)
 
-    if(WIN32)
-        if(ARCH STREQUAL "x86_64")
-            set(LIB_DIR ${SOURCE_DIR}/thirdparty/libs/win64)
-        elseif(ARCH STREQUAL "x86")
-            set(LIB_DIR ${SOURCE_DIR}/thirdparty/libs/win32)
-        else()
-            message(FATAL_ERROR "Unknown ARCH")
-        endif()
-
-        if(MINGW)
-            set(SDL3_LIBRARIES
-                ${LIB_DIR}/libSDL3.dll.a)
-        elseif(MSVC)
-            set(SDL3_LIBRARIES
-                ${LIB_DIR}/SDL3.lib)
-        endif()
-
-        list(APPEND CLIENT_DEPLOY_LIBRARIES ${LIB_DIR}/SDL3.dll)
-    elseif(APPLE)
-        set(SDL3_LIBRARIES
-            ${SOURCE_DIR}/thirdparty/libs/macos/libSDL3.dylib)
-        list(APPEND CLIENT_DEPLOY_LIBRARIES
-            ${SOURCE_DIR}/thirdparty/libs/macos/libSDL3.dylib)
-    else()
-        message(FATAL_ERROR "HAVE_INTERNAL_SDL set incorrectly; file a bug")
-    endif()
+    set(SDL3_LIBRARIES
+        ${SOURCE_DIR}/thirdparty/libs/macos/libSDL3.dylib)
+    list(APPEND CLIENT_DEPLOY_LIBRARIES
+        ${SOURCE_DIR}/thirdparty/libs/macos/libSDL3.dylib)
 else()
     find_package(SDL3 REQUIRED)
 endif()

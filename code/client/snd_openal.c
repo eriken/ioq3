@@ -582,11 +582,7 @@ typedef struct src_s
 	qboolean	local;			// Is this local (relative to the cam)
 } src_t;
 
-#ifdef __APPLE__
 	#define MAX_SRC 64
-#else
-	#define MAX_SRC 128
-#endif
 static src_t srcList[MAX_SRC];
 static int srcCount = 0;
 static int srcActiveCnt = 0;
@@ -2207,17 +2203,7 @@ static ALCdevice *alCaptureDevice;
 static cvar_t *s_alCapture;
 #endif
 
-#if defined(_WIN64)
-#define ALDRIVER_DEFAULT "OpenAL64.dll"
-#elif defined(_WIN32)
-#define ALDRIVER_DEFAULT "OpenAL32.dll"
-#elif defined(__APPLE__)
 #define ALDRIVER_DEFAULT "/System/Library/Frameworks/OpenAL.framework/OpenAL"
-#elif defined(__OpenBSD__)
-#define ALDRIVER_DEFAULT "libopenal.so"
-#else
-#define ALDRIVER_DEFAULT "libopenal.so.1"
-#endif
 
 /*
 =================
@@ -2558,37 +2544,20 @@ qboolean S_AL_Init( soundInterface_t *si )
 	{
 		char devicenames[16384] = "";
 		const char *devicelist;
-#ifdef _WIN32
-		const char *defaultdevice;
-#endif
 		int curlen;
 
 		// get all available devices + the default device name.
 		if(enumeration_all_ext)
 		{
 			devicelist = qalcGetString(NULL, ALC_ALL_DEVICES_SPECIFIER);
-#ifdef _WIN32
-			defaultdevice = qalcGetString(NULL, ALC_DEFAULT_ALL_DEVICES_SPECIFIER);
-#endif
 		}
 		else
 		{
 			// We don't have ALC_ENUMERATE_ALL_EXT but normal enumeration.
 			devicelist = qalcGetString(NULL, ALC_DEVICE_SPECIFIER);
-#ifdef _WIN32
-			defaultdevice = qalcGetString(NULL, ALC_DEFAULT_DEVICE_SPECIFIER);
-#endif
 			enumeration_ext = qtrue;
 		}
 
-#ifdef _WIN32
-		// check whether the default device is generic hardware. If it is, change to
-		// Generic Software as that one works more reliably with various sound systems.
-		// If it's not, use OpenAL's default selection as we don't want to ignore
-		// native hardware acceleration.
-		if(!device && defaultdevice && !strcmp(defaultdevice, "Generic Hardware"))
-			device = "Generic Software";
-#endif
 
 		// dump a list of available devices to a cvar for the user to see.
 
@@ -2644,13 +2613,9 @@ qboolean S_AL_Init( soundInterface_t *si )
 	// !!! FIXME: some of these alcCaptureOpenDevice() values should be cvars.
 	// !!! FIXME: add support for capture device enumeration.
 	// !!! FIXME: add some better error reporting.
-#ifdef __APPLE__
 	// Opening a capture device triggers the macOS microphone permission
 	// prompt at startup, so only do it when voice chat is wanted.
 	s_alCapture = Cvar_Get( "s_alCapture", "0", CVAR_ARCHIVE | CVAR_LATCH );
-#else
-	s_alCapture = Cvar_Get( "s_alCapture", "1", CVAR_ARCHIVE | CVAR_LATCH );
-#endif
 	if (!s_alCapture->integer)
 	{
 		Com_Printf("OpenAL capture support disabled by user ('+set s_alCapture 1' to enable)\n");
@@ -2663,16 +2628,12 @@ qboolean S_AL_Init( soundInterface_t *si )
 #endif
 	else
 	{
-#ifdef __APPLE__
 		// !!! FIXME: Apple has a 1.1-compliant OpenAL, which includes
 		// !!! FIXME:  capture support, but they don't list it in the
 		// !!! FIXME:  extension string. We need to check the version string,
 		// !!! FIXME:  then the extension string, but that's too much trouble,
 		// !!! FIXME:  so we'll just check the function pointer for now.
 		if (qalcCaptureOpenDevice == NULL)
-#else
-		if (!qalcIsExtensionPresent(NULL, "ALC_EXT_capture"))
-#endif
 		{
 			Com_Printf("No ALC_EXT_capture support, can't record audio.\n");
 		}

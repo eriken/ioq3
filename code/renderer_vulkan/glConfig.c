@@ -252,7 +252,6 @@ static void driverVersionString(const VkPhysicalDeviceProperties *props, char *b
 {
 	uint32_t v = props->driverVersion;
 
-#ifdef __APPLE__
 	// Apple's Vulkan driver is MoltenVK, whose driverVersion is its own
 	// version as major * 10000 + minor * 100 + patch
 	if (props->vendorID == 0x106B)
@@ -260,18 +259,11 @@ static void driverVersionString(const VkPhysicalDeviceProperties *props, char *b
 		Com_sprintf(buf, size, "MoltenVK %u.%u.%u", v / 10000, (v / 100) % 100, v % 100);
 	}
 	else
-#endif
 	if (props->vendorID == 0x10DE)
 	{
 		Com_sprintf(buf, size, "driver %u.%u.%u.%u",
 			(v >> 22) & 0x3ff, (v >> 14) & 0xff, (v >> 6) & 0xff, v & 0x3f);
 	}
-#ifdef _WIN32
-	else if (props->vendorID == 0x8086)
-	{
-		Com_sprintf(buf, size, "driver %u.%u", v >> 14, v & 0x3fff);
-	}
-#endif
 	else
 	{
 		Com_sprintf(buf, size, "driver %u.%u.%u",

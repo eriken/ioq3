@@ -27,7 +27,7 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 
 /*
  * GNU inline asm version of qsnapvector
- * See MASM snapvector.asm for commentary
+ * Round each component to the nearest integer
  */
 
 static unsigned char ssemask[16] Q_ALIGN(16) =
