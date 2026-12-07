@@ -105,6 +105,9 @@ cvar_t* r_vkValidation;
 
 cvar_t* r_swapInterval;
 
+cvar_t* r_ext_texture_filter_anisotropic;
+cvar_t* r_ext_max_anisotropy;
+
 void R_Register( void ) 
 {
 	//
@@ -112,6 +115,12 @@ void R_Register( void )
 	//
 	r_picmip = ri.Cvar_Get ("r_picmip", "1", CVAR_ARCHIVE | CVAR_LATCH );
     ri.Cvar_CheckRange( r_picmip, 0, 8, qtrue );
+
+	// same names as ioquake3's OpenGL renderers; latched, because the
+	// samplers are made when the textures load
+	r_ext_texture_filter_anisotropic = ri.Cvar_Get( "r_ext_texture_filter_anisotropic", "1", CVAR_ARCHIVE | CVAR_LATCH );
+	r_ext_max_anisotropy = ri.Cvar_Get( "r_ext_max_anisotropy", "16", CVAR_ARCHIVE | CVAR_LATCH );
+	ri.Cvar_CheckRange( r_ext_max_anisotropy, 1, 16, qtrue );
 
 	r_simpleMipMaps = ri.Cvar_Get( "r_simpleMipMaps", "1", CVAR_ARCHIVE | CVAR_LATCH );
 	r_colorMipLevels = ri.Cvar_Get ("r_colorMipLevels", "0", CVAR_LATCH );

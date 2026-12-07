@@ -29,6 +29,7 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #include "vk_image_sampler.h"
 #include "vk_instance.h"
 #include "ref_import.h"
+#include "tr_cvar.h"
 
 typedef struct {
 	char *name;
@@ -128,8 +129,11 @@ VkSampler vk_find_sampler(VkBool32 mipmap, VkBool32 repeat_texture)
 
 	sampler_def.repeat_texture = repeat_texture;
 	if (mipmap) {
+		// trilinear: blends between mip levels, so there is no visible
+		// line where one level gives way to the next; free on any GPU
+		// this runs on, so r_textureMode is not read
 		sampler_def.gl_mag_filter = GL_LINEAR;
-		sampler_def.gl_min_filter = GL_LINEAR_MIPMAP_NEAREST;
+		sampler_def.gl_min_filter = GL_LINEAR_MIPMAP_LINEAR;
 	} else {
 		sampler_def.gl_mag_filter = GL_LINEAR;
 		sampler_def.gl_min_filter = GL_LINEAR;
@@ -220,8 +224,21 @@ VkSampler vk_find_sampler(VkBool32 mipmap, VkBool32 repeat_texture)
 	desc.addressModeV = address_mode;
 	desc.addressModeW = address_mode;
 	desc.mipLodBias = 0.0f;
+	// anisotropic filtering keeps surfaces seen at a steep angle sharp;
+	// mipmapped textures only, and only if the device supports it
 	desc.anisotropyEnable = VK_FALSE;
-	desc.maxAnisotropy = 1;
+	desc.maxAnisotropy = 1.0f;
+	if (mipmap && vk.features.samplerAnisotropy && r_ext_texture_filter_anisotropic->integer
+		&& r_ext_max_anisotropy->value > 1.0f)
+	{
+		VkPhysicalDeviceProperties props;
+		qvkGetPhysicalDeviceProperties(vk.physical_device, &props);
+
+		desc.anisotropyEnable = VK_TRUE;
+		desc.maxAnisotropy = r_ext_max_anisotropy->value;
+		if (desc.maxAnisotropy > props.limits.maxSamplerAnisotropy)
+			desc.maxAnisotropy = props.limits.maxSamplerAnisotropy;
+	}
 	desc.compareEnable = VK_FALSE;
 	desc.compareOp = VK_COMPARE_OP_ALWAYS;
 	desc.minLod = 0.0f;

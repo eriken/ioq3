@@ -246,7 +246,7 @@ typedef struct {
 	menulist_s  	brightness;
 	menulist_s  	lighting;
 	menulist_s  	geometry;
-	menulist_s  	filter;
+	menulist_s  	aniso;
 	menutext_s		driverinfo;
 
 	menubitmap_s	apply;
@@ -261,20 +261,21 @@ typedef struct
 	int tq;
 	int lighting;
 	int geometry;
-	int filter;
+	int aniso;
 } InitialVideoOptions_s;
 
 static InitialVideoOptions_s	s_ivo;
 static graphicsoptions_t		s_graphicsoptions;	
 
-// vsync is not part of the presets: picking one keeps the current setting
+// vsync and anisotropic filtering are not part of the presets: picking
+// one keeps their current settings
 static InitialVideoOptions_s s_ivo_templates[] =
 {
 	{
-		6, qtrue, 0, 3, 0, 2, 1
+		6, qtrue, 0, 3, 0, 2, 0
 	},
 	{
-		4, qtrue, 0, 2, 0, 1, 1	// JDC: this was tq 3
+		4, qtrue, 0, 2, 0, 1, 0	// JDC: this was tq 3
 	},
 	{
 		3, qtrue, 0, 2, 0, 1, 0
@@ -289,6 +290,11 @@ static InitialVideoOptions_s s_ivo_templates[] =
 		3, qtrue, 0, 1, 0, 1, 0
 	}
 };
+
+// Anisotropic Filtering choices: r_ext_max_anisotropy, with 0 meaning
+// r_ext_texture_filter_anisotropic off. Textures are always trilinear.
+static const int anisoValues[] = { 0, 2, 4, 8, 16 };
+#define NUM_ANISO_VALUES ( ARRAY_LEN( anisoValues ) )
 
 #define NUM_IVO_TEMPLATES ( ARRAY_LEN( s_ivo_templates ) )
 
@@ -487,7 +493,7 @@ static void GraphicsOptions_GetInitialVideo( void )
 	s_ivo.tq          = s_graphicsoptions.tq.curvalue;
 	s_ivo.lighting    = s_graphicsoptions.lighting.curvalue;
 	s_ivo.geometry    = s_graphicsoptions.geometry.curvalue;
-	s_ivo.filter      = s_graphicsoptions.filter.curvalue;
+	s_ivo.aniso       = s_graphicsoptions.aniso.curvalue;
 }
 
 /*
@@ -576,8 +582,6 @@ static void GraphicsOptions_CheckConfig( void )
 			continue;
 		if ( s_ivo_templates[i].geometry != s_graphicsoptions.geometry.curvalue )
 			continue;
-		if ( s_ivo_templates[i].filter != s_graphicsoptions.filter.curvalue )
-			continue;
 		s_graphicsoptions.list.curvalue = i;
 		return;
 	}
@@ -638,7 +642,7 @@ static void GraphicsOptions_UpdateMenuItems( void )
 	{
 		s_graphicsoptions.apply.generic.flags &= ~(QMF_HIDDEN|QMF_INACTIVE);
 	}
-	if ( s_ivo.filter != s_graphicsoptions.filter.curvalue )
+	if ( s_ivo.aniso != s_graphicsoptions.aniso.curvalue )
 	{
 		s_graphicsoptions.apply.generic.flags &= ~(QMF_HIDDEN|QMF_INACTIVE);
 	}
@@ -703,13 +707,14 @@ static void GraphicsOptions_ApplyChanges( void *unused, int notification )
 		trap_Cvar_SetValue( "r_subdivisions", 20 );
 	}
 
-	if ( s_graphicsoptions.filter.curvalue )
+	if ( anisoValues[ s_graphicsoptions.aniso.curvalue ] )
 	{
-		trap_Cvar_Set( "r_textureMode", "GL_LINEAR_MIPMAP_LINEAR" );
+		trap_Cvar_SetValue( "r_ext_texture_filter_anisotropic", 1 );
+		trap_Cvar_SetValue( "r_ext_max_anisotropy", anisoValues[ s_graphicsoptions.aniso.curvalue ] );
 	}
 	else
 	{
-		trap_Cvar_Set( "r_textureMode", "GL_LINEAR_MIPMAP_NEAREST" );
+		trap_Cvar_SetValue( "r_ext_texture_filter_anisotropic", 0 );
 	}
 
 	trap_Cmd_ExecuteText( EXEC_APPEND, "vid_restart\n" );
@@ -747,7 +752,6 @@ static void GraphicsOptions_Event( void* ptr, int event ) {
 		s_graphicsoptions.tq.curvalue          = ivo->tq;
 		s_graphicsoptions.lighting.curvalue    = ivo->lighting;
 		s_graphicsoptions.geometry.curvalue    = ivo->geometry;
-		s_graphicsoptions.filter.curvalue      = ivo->filter;
 		s_graphicsoptions.fs.curvalue          = ivo->fullscreen;
 		break;
 
@@ -851,13 +855,14 @@ static void GraphicsOptions_SetMenuItems( void )
 	}
 
 	s_graphicsoptions.lighting.curvalue = trap_Cvar_VariableValue( "r_vertexLight" ) != 0;
-	if ( !Q_stricmp( UI_Cvar_VariableString( "r_textureMode" ), "GL_LINEAR_MIPMAP_NEAREST" ) )
+	// the highest listed level not above r_ext_max_anisotropy
+	s_graphicsoptions.aniso.curvalue = 0;
+	if ( trap_Cvar_VariableValue( "r_ext_texture_filter_anisotropic" ) )
 	{
-		s_graphicsoptions.filter.curvalue = 0;
-	}
-	else
-	{
-		s_graphicsoptions.filter.curvalue = 1;
+		int i, max = trap_Cvar_VariableValue( "r_ext_max_anisotropy" );
+
+		for ( i = 1; i < NUM_ANISO_VALUES && anisoValues[ i ] <= max; i++ )
+			s_graphicsoptions.aniso.curvalue = i;
 	}
 
 	if ( trap_Cvar_VariableValue( "r_lodBias" ) > 0 )
@@ -958,10 +963,13 @@ void GraphicsOptions_MenuInit( void )
 		NULL
 	};
 
-	static const char *filter_names[] =
+	static const char *aniso_names[] =
 	{
-		"Bilinear",
-		"Trilinear",
+		"Off",
+		"2x",
+		"4x",
+		"8x",
+		"16x",
 		NULL
 	};
 	// Texture Detail: index 3 - r_picmip; each step down halves the
@@ -1162,13 +1170,14 @@ void GraphicsOptions_MenuInit( void )
 	s_graphicsoptions.tq.itemnames      = texture_names;
 	y += BIGCHAR_HEIGHT+2;
 
-	// references/modifies "r_textureMode"
-	s_graphicsoptions.filter.generic.type   = MTYPE_SPINCONTROL;
-	s_graphicsoptions.filter.generic.name	= "Texture Filter:";
-	s_graphicsoptions.filter.generic.flags	= QMF_PULSEIFFOCUS|QMF_SMALLFONT;
-	s_graphicsoptions.filter.generic.x	    = 400;
-	s_graphicsoptions.filter.generic.y	    = y;
-	s_graphicsoptions.filter.itemnames      = filter_names;
+	// references/modifies "r_ext_texture_filter_anisotropic" and
+	// "r_ext_max_anisotropy"
+	s_graphicsoptions.aniso.generic.type    = MTYPE_SPINCONTROL;
+	s_graphicsoptions.aniso.generic.name    = "Anisotropic Filter:";
+	s_graphicsoptions.aniso.generic.flags   = QMF_PULSEIFFOCUS|QMF_SMALLFONT;
+	s_graphicsoptions.aniso.generic.x       = 400;
+	s_graphicsoptions.aniso.generic.y       = y;
+	s_graphicsoptions.aniso.itemnames       = aniso_names;
 	y += 2*BIGCHAR_HEIGHT;
 
 	s_graphicsoptions.driverinfo.generic.type     = MTYPE_PTEXT;
@@ -1220,7 +1229,7 @@ void GraphicsOptions_MenuInit( void )
 	Menu_AddItem( &s_graphicsoptions.menu, ( void * ) &s_graphicsoptions.lighting );
 	Menu_AddItem( &s_graphicsoptions.menu, ( void * ) &s_graphicsoptions.geometry );
 	Menu_AddItem( &s_graphicsoptions.menu, ( void * ) &s_graphicsoptions.tq );
-	Menu_AddItem( &s_graphicsoptions.menu, ( void * ) &s_graphicsoptions.filter );
+	Menu_AddItem( &s_graphicsoptions.menu, ( void * ) &s_graphicsoptions.aniso );
 	Menu_AddItem( &s_graphicsoptions.menu, ( void * ) &s_graphicsoptions.driverinfo );
 
 	Menu_AddItem( &s_graphicsoptions.menu, ( void * ) &s_graphicsoptions.back );
