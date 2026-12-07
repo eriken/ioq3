@@ -239,7 +239,7 @@ typedef struct {
 	menulist_s		renderer;
 	menulist_s		ratio;
 	menulist_s		mode;
-	menuslider_s	tq;
+	menulist_s		tq;
 	menulist_s  	fs;
 	menulist_s  	vsync;
 	menulist_s  	maxfps;
@@ -790,19 +790,6 @@ static void GraphicsOptions_Event( void* ptr, int event ) {
 
 /*
 ================
-GraphicsOptions_TQEvent
-================
-*/
-static void GraphicsOptions_TQEvent( void *ptr, int event ) {
-	if( event != QM_ACTIVATED ) {
-	 	return;
-	}
-	s_graphicsoptions.tq.curvalue = (int)(s_graphicsoptions.tq.curvalue + 0.5);
-}
-
-
-/*
-================
 GraphicsOptions_MenuDraw
 ================
 */
@@ -975,6 +962,16 @@ void GraphicsOptions_MenuInit( void )
 	{
 		"Bilinear",
 		"Trilinear",
+		NULL
+	};
+	// Texture Detail: index 3 - r_picmip; each step down halves the
+	// texture resolution
+	static const char *texture_names[] =
+	{
+		"Low",
+		"Medium",
+		"High",
+		"Very High",
 		NULL
 	};
 	static const char *quality_names[] =
@@ -1157,14 +1154,12 @@ void GraphicsOptions_MenuInit( void )
 	y += BIGCHAR_HEIGHT+2;
 
 	// references/modifies "r_picmip"
-	s_graphicsoptions.tq.generic.type	= MTYPE_SLIDER;
+	s_graphicsoptions.tq.generic.type	= MTYPE_SPINCONTROL;
 	s_graphicsoptions.tq.generic.name	= "Texture Detail:";
 	s_graphicsoptions.tq.generic.flags	= QMF_PULSEIFFOCUS|QMF_SMALLFONT;
 	s_graphicsoptions.tq.generic.x		= 400;
 	s_graphicsoptions.tq.generic.y		= y;
-	s_graphicsoptions.tq.minvalue       = 0;
-	s_graphicsoptions.tq.maxvalue       = 3;
-	s_graphicsoptions.tq.generic.callback = GraphicsOptions_TQEvent;
+	s_graphicsoptions.tq.itemnames      = texture_names;
 	y += BIGCHAR_HEIGHT+2;
 
 	// references/modifies "r_textureMode"
