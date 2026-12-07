@@ -174,6 +174,8 @@ Cvars for image quality:
                                 0   - Highest quality.
                                 1   - Default.
                                 2-8 - Progressively lower quality.
+                              The Texture Detail menu setting picks 0 (Very
+                              High), 1 (High), 2 (Medium) or 3 (Low).
 
   * `r_intensity`           - Linear intensity multiplier applied to textures.
                               Requires vid_restart.
@@ -181,10 +183,28 @@ Cvars for image quality:
                                 1.5 - Default. Good starting point.
                                 2.0 - Brighter.
 
-  * `r_gamma`               - Non-linear gamma correction applied to textures
-                              before upload to GPU.  Requires vid_restart.
+  * `r_gamma`               - Brightness.  Gamma correction applied in a
+                              final pass over the whole frame, so changes
+                              take effect at once.  Set in the menu under
+                              System Setup > Graphics > Brightness.
+                                0.5 - Darker.
                                 1.0 - No correction. (default)
-                                1.5 - Brighter.
+                                2.0 - Brighter.
+
+  * `r_ext_texture_filter_anisotropic`
+                            - Anisotropic filtering, which keeps textures
+                              sharp when seen at an angle.  Requires
+                              vid_restart.
+                                0 - Off.
+                                1 - On. (default)
+
+  * `r_ext_max_anisotropy`  - Anisotropic filtering level, capped at what the
+                              GPU supports.  Requires vid_restart.
+                                1-16 - 16 is the default.
+
+  Mipmapped textures always use trilinear filtering.  `r_textureMode` is
+  ignored.  Set the anisotropic level in the menu under System Setup >
+  Graphics > Anisotropic Filter.
 
   * `r_simpleMipMaps`       - Use simple box filter for mipmap generation.
                                 0 - No.
@@ -210,7 +230,16 @@ Cvars for frame rate control:
                                     MAILBOX > IMMEDIATE > FIFO. (default)
                                 1 - VSync on; forces FIFO present mode,
                                     locking the frame rate to the display
-                                    refresh rate.
+                                    refresh rate.  `com_maxfps` is
+                                    ignored while VSync is on.
+
+  * `com_maxfps`            - Frame rate cap when VSync is off.  The frame
+                              timer has 1 ms steps, so only caps of 1000/n
+                              hold steady (e.g. 125, 166, 250, 333).
+                                85 - Default.
+                                0  - Unlimited.
+
+  Both are in the menu under System Setup > Graphics (V-Sync, Max FPS).
 
   NOTE: When VSync is off (`r_swapInterval 0`), the engine can produce very
   high frame rates (1000+ fps) if `com_maxfps` is also set to 0.  This may

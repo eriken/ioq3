@@ -48,6 +48,13 @@ for Windows, Linux or other systems, use
 * **A leaner menu.** Options that only applied to OpenGL or other platforms
   are removed. The game skips the intro movies, starts at the main menu and
   quits without the credits screens.
+* **More settings in the menu.** System Setup > Graphics has V-Sync, Max FPS,
+  Brightness and Anisotropic Filter, and Game Options has Field of View. With
+  V-Sync on, the game runs at the display's refresh rate and ignores Max FPS.
+  Textures always use trilinear filtering.
+* **No Screen Size option.** The view always fills the screen
+  (`cg_viewsize` is locked at 100), the Display page is gone, and the
+  `sizeup` and `sizedown` binds are ignored.
 * **Game code built with the engine is used offline.** The `ui`, `cgame` and
   `qagame` modules built from this source take priority over the ones in the
   game's pk3 files, except on pure servers.
