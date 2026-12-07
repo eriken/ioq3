@@ -51,9 +51,11 @@ void vk_createDepthAttachment(int Width, int Height)
         desc.extent.depth = 1;
         desc.mipLevels = 1;
         desc.arrayLayers = 1;
-        desc.samples = VK_SAMPLE_COUNT_1_BIT;
+        desc.samples = vk.msaa_samples;
         desc.tiling = VK_IMAGE_TILING_OPTIMAL;
-        desc.usage = VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT;
+        // cleared at the start of the scene render pass and not kept
+        desc.usage = VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT |
+            VK_IMAGE_USAGE_TRANSIENT_ATTACHMENT_BIT;
         desc.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
         desc.queueFamilyIndexCount = 0;
         desc.pQueueFamilyIndices = NULL;
@@ -70,7 +72,7 @@ void vk_createDepthAttachment(int Width, int Height)
         alloc_info.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
         alloc_info.pNext = NULL;
         alloc_info.allocationSize = memory_requirements.size;
-        alloc_info.memoryTypeIndex = find_memory_type( memory_requirements.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
+        alloc_info.memoryTypeIndex = find_transient_memory_type( memory_requirements.memoryTypeBits );
         // = vk.idx_depthImgMem;
         VK_CHECK(qvkAllocateMemory(vk.device, &alloc_info, NULL, &vk.depth_image_memory));
         VK_CHECK(qvkBindImageMemory(vk.device, vk.depth_image, vk.depth_image_memory, 0));

@@ -202,9 +202,19 @@ Cvars for image quality:
                               GPU supports.  Requires vid_restart.
                                 1-16 - 16 is the default.
 
+  * `r_ext_multisample`     - Multisample anti-aliasing (MSAA), which smooths
+                              the jagged edges of geometry.  Lowered to the
+                              highest count the GPU supports.  On Apple GPUs
+                              the multisampled targets live in tile memory,
+                              so this costs little.  Requires vid_restart.
+                                0 - Off.
+                                2 - 2x.
+                                4 - 4x. (default)
+                                8 - 8x.
+
   Mipmapped textures always use trilinear filtering.  `r_textureMode` is
   ignored.  Set the anisotropic level in the menu under System Setup >
-  Graphics > Anisotropic Filter.
+  Graphics > Anisotropic Filter, and MSAA under Anti-aliasing.
 
   * `r_simpleMipMaps`       - Use simple box filter for mipmap generation.
                                 0 - No.

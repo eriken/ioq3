@@ -71,6 +71,10 @@ void vk_initialize(void)
     backEnd.viewParms.viewportWidth = width;
     backEnd.viewParms.viewportHeight = height;
 
+    // MSAA sample count, which the depth image, render pass and
+    // pipelines all use.
+    vk_selectSampleCount();
+
     // Depth attachment image.
     vk_createDepthAttachment(width, height);
 

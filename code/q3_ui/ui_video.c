@@ -247,6 +247,7 @@ typedef struct {
 	menulist_s  	lighting;
 	menulist_s  	geometry;
 	menulist_s  	aniso;
+	menulist_s  	msaa;
 	menutext_s		driverinfo;
 
 	menubitmap_s	apply;
@@ -262,13 +263,14 @@ typedef struct
 	int lighting;
 	int geometry;
 	int aniso;
+	int msaa;
 } InitialVideoOptions_s;
 
 static InitialVideoOptions_s	s_ivo;
 static graphicsoptions_t		s_graphicsoptions;	
 
-// vsync and anisotropic filtering are not part of the presets: picking
-// one keeps their current settings
+// vsync, anisotropic filtering and anti-aliasing are not part of the
+// presets: picking one keeps their current settings
 static InitialVideoOptions_s s_ivo_templates[] =
 {
 	{
@@ -295,6 +297,10 @@ static InitialVideoOptions_s s_ivo_templates[] =
 // r_ext_texture_filter_anisotropic off. Textures are always trilinear.
 static const int anisoValues[] = { 0, 2, 4, 8, 16 };
 #define NUM_ANISO_VALUES ( ARRAY_LEN( anisoValues ) )
+
+// Anti-aliasing choices: r_ext_multisample, the MSAA sample count
+static const int msaaValues[] = { 0, 2, 4, 8 };
+#define NUM_MSAA_VALUES ( ARRAY_LEN( msaaValues ) )
 
 #define NUM_IVO_TEMPLATES ( ARRAY_LEN( s_ivo_templates ) )
 
@@ -494,6 +500,7 @@ static void GraphicsOptions_GetInitialVideo( void )
 	s_ivo.lighting    = s_graphicsoptions.lighting.curvalue;
 	s_ivo.geometry    = s_graphicsoptions.geometry.curvalue;
 	s_ivo.aniso       = s_graphicsoptions.aniso.curvalue;
+	s_ivo.msaa        = s_graphicsoptions.msaa.curvalue;
 }
 
 /*
@@ -646,6 +653,10 @@ static void GraphicsOptions_UpdateMenuItems( void )
 	{
 		s_graphicsoptions.apply.generic.flags &= ~(QMF_HIDDEN|QMF_INACTIVE);
 	}
+	if ( s_ivo.msaa != s_graphicsoptions.msaa.curvalue )
+	{
+		s_graphicsoptions.apply.generic.flags &= ~(QMF_HIDDEN|QMF_INACTIVE);
+	}
 
 	GraphicsOptions_CheckConfig();
 }	
@@ -716,6 +727,8 @@ static void GraphicsOptions_ApplyChanges( void *unused, int notification )
 	{
 		trap_Cvar_SetValue( "r_ext_texture_filter_anisotropic", 0 );
 	}
+
+	trap_Cvar_SetValue( "r_ext_multisample", msaaValues[ s_graphicsoptions.msaa.curvalue ] );
 
 	trap_Cmd_ExecuteText( EXEC_APPEND, "vid_restart\n" );
 }
@@ -865,6 +878,15 @@ static void GraphicsOptions_SetMenuItems( void )
 			s_graphicsoptions.aniso.curvalue = i;
 	}
 
+	// the highest listed sample count not above r_ext_multisample
+	{
+		int i, samples = trap_Cvar_VariableValue( "r_ext_multisample" );
+
+		s_graphicsoptions.msaa.curvalue = 0;
+		for ( i = 1; i < NUM_MSAA_VALUES && msaaValues[ i ] <= samples; i++ )
+			s_graphicsoptions.msaa.curvalue = i;
+	}
+
 	if ( trap_Cvar_VariableValue( "r_lodBias" ) > 0 )
 	{
 		if ( trap_Cvar_VariableValue( "r_subdivisions" ) >= 20 )
@@ -972,6 +994,15 @@ void GraphicsOptions_MenuInit( void )
 		"16x",
 		NULL
 	};
+
+	static const char *msaa_names[] =
+	{
+		"Off",
+		"2x",
+		"4x",
+		"8x",
+		NULL
+	};
 	// Texture Detail: index 3 - r_picmip; each step down halves the
 	// texture resolution
 	static const char *texture_names[] =
@@ -1059,7 +1090,7 @@ void GraphicsOptions_MenuInit( void )
 	s_graphicsoptions.sound.color				= color_red;
 
 
-	y = 240 - 6 * (BIGCHAR_HEIGHT + 2);
+	y = 240 - 7 * (BIGCHAR_HEIGHT + 2);
 	s_graphicsoptions.list.generic.type     = MTYPE_SPINCONTROL;
 	s_graphicsoptions.list.generic.name     = "Graphics Settings:";
 	s_graphicsoptions.list.generic.flags    = QMF_PULSEIFFOCUS|QMF_SMALLFONT;
@@ -1178,6 +1209,15 @@ void GraphicsOptions_MenuInit( void )
 	s_graphicsoptions.aniso.generic.x       = 400;
 	s_graphicsoptions.aniso.generic.y       = y;
 	s_graphicsoptions.aniso.itemnames       = aniso_names;
+	y += BIGCHAR_HEIGHT+2;
+
+	// references/modifies "r_ext_multisample"
+	s_graphicsoptions.msaa.generic.type     = MTYPE_SPINCONTROL;
+	s_graphicsoptions.msaa.generic.name     = "Anti-aliasing:";
+	s_graphicsoptions.msaa.generic.flags    = QMF_PULSEIFFOCUS|QMF_SMALLFONT;
+	s_graphicsoptions.msaa.generic.x        = 400;
+	s_graphicsoptions.msaa.generic.y        = y;
+	s_graphicsoptions.msaa.itemnames        = msaa_names;
 	y += 2*BIGCHAR_HEIGHT;
 
 	s_graphicsoptions.driverinfo.generic.type     = MTYPE_PTEXT;
@@ -1230,6 +1270,7 @@ void GraphicsOptions_MenuInit( void )
 	Menu_AddItem( &s_graphicsoptions.menu, ( void * ) &s_graphicsoptions.geometry );
 	Menu_AddItem( &s_graphicsoptions.menu, ( void * ) &s_graphicsoptions.tq );
 	Menu_AddItem( &s_graphicsoptions.menu, ( void * ) &s_graphicsoptions.aniso );
+	Menu_AddItem( &s_graphicsoptions.menu, ( void * ) &s_graphicsoptions.msaa );
 	Menu_AddItem( &s_graphicsoptions.menu, ( void * ) &s_graphicsoptions.driverinfo );
 
 	Menu_AddItem( &s_graphicsoptions.menu, ( void * ) &s_graphicsoptions.back );

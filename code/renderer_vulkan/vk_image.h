@@ -41,6 +41,7 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #endif
 
 uint32_t find_memory_type(uint32_t memory_type_bits, VkMemoryPropertyFlags properties);
+uint32_t find_transient_memory_type(uint32_t memory_type_bits);
 
 
 void vk_destroyImageRes(void);

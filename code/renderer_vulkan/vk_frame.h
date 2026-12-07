@@ -32,6 +32,7 @@ void vk_begin_frame(void);
 void vk_end_frame(void);
 
 
+void vk_selectSampleCount(void);
 void vk_createFrameBuffers(uint32_t w, uint32_t h);
 void vk_destroyFrameBuffers(void);
 

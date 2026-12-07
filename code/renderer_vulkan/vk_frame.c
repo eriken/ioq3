@@ -194,25 +194,34 @@ static void vk_createRenderPass(VkDevice device)
 // how many samples to use for each of them and how their contents 
 // should be handled throughout the rendering operations.
 
-	VkAttachmentDescription attachments[2];
+	// 0: color, 1: depth, and with MSAA 2: the scene image the
+	// multisampled color is resolved into
+	const VkBool32 msaa = (vk.msaa_samples != VK_SAMPLE_COUNT_1_BIT);
+	VkAttachmentDescription attachments[3];
 	attachments[0].flags = 0;
 
 //  The format of the color attachment should match the format of the
 //  swap chain images. 
 	attachments[0].format = vk.surface_format.format;
-//  have something with the multisampling
-	attachments[0].samples = VK_SAMPLE_COUNT_1_BIT;
+	attachments[0].samples = vk.msaa_samples;
 	attachments[0].loadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
-	attachments[0].storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+	// the multisampled image is only needed until it is resolved
+	attachments[0].storeOp = msaa ? VK_ATTACHMENT_STORE_OP_DONT_CARE : VK_ATTACHMENT_STORE_OP_STORE;
 	attachments[0].stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
 	attachments[0].stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
 	attachments[0].initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
 	// the gamma pass samples the scene image afterwards
-	attachments[0].finalLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+	attachments[0].finalLayout = msaa ? VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL :
+		VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+
+	attachments[2] = attachments[0];
+	attachments[2].samples = VK_SAMPLE_COUNT_1_BIT;
+	attachments[2].storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+	attachments[2].finalLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
 
 	attachments[1].flags = 0;
 	attachments[1].format = vk.fmt_DepthStencil;
-	attachments[1].samples = VK_SAMPLE_COUNT_1_BIT;
+	attachments[1].samples = vk.msaa_samples;
 
 //  Attachments can also be cleared at the beginning of a render pass
 //  instance by setting loadOp/stencilLoadOp of VkAttachmentDescription
@@ -243,6 +252,10 @@ static void vk_createRenderPass(VkDevice device)
 	depth_attachment_ref.attachment = 1;
 	depth_attachment_ref.layout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
 
+	VkAttachmentReference resolve_attachment_ref;
+	resolve_attachment_ref.attachment = 2;
+	resolve_attachment_ref.layout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+
 	VkSubpassDescription subpass;
 	subpass.flags = 0;
 	subpass.pipelineBindPoint = VK_PIPELINE_BIND_POINT_GRAPHICS;
@@ -250,7 +263,7 @@ static void vk_createRenderPass(VkDevice device)
 	subpass.pInputAttachments = NULL;
 	subpass.colorAttachmentCount = 1;
 	subpass.pColorAttachments = &color_attachment_ref;
-	subpass.pResolveAttachments = NULL;
+	subpass.pResolveAttachments = msaa ? &resolve_attachment_ref : NULL;
 	subpass.pDepthStencilAttachment = &depth_attachment_ref;
 	subpass.preserveAttachmentCount = 0;
 	subpass.pPreserveAttachments = NULL;
@@ -260,7 +273,7 @@ static void vk_createRenderPass(VkDevice device)
 	desc.pNext = NULL;
 	desc.flags = 0;
 	
-    desc.attachmentCount = 2;
+    desc.attachmentCount = msaa ? 3 : 2;
 	desc.pAttachments = attachments;
 	
     desc.subpassCount = 1;
@@ -346,6 +359,77 @@ static void vk_createSceneImage(uint32_t w, uint32_t h)
     view.subresourceRange.levelCount = 1;
     view.subresourceRange.layerCount = 1;
     VK_CHECK(qvkCreateImageView(vk.device, &view, NULL, &vk.scene_image_view));
+}
+
+
+// Picks the MSAA sample count from r_ext_multisample: the highest count
+// the device supports for both color and depth that is not above it.
+void vk_selectSampleCount(void)
+{
+    VkPhysicalDeviceProperties props;
+    qvkGetPhysicalDeviceProperties(vk.physical_device, &props);
+    const VkSampleCountFlags supported = props.limits.framebufferColorSampleCounts &
+        props.limits.framebufferDepthSampleCounts;
+
+    int wanted = r_ext_multisample->integer;
+    vk.msaa_samples = VK_SAMPLE_COUNT_1_BIT;
+    if (wanted >= 8 && (supported & VK_SAMPLE_COUNT_8_BIT))
+        vk.msaa_samples = VK_SAMPLE_COUNT_8_BIT;
+    else if (wanted >= 4 && (supported & VK_SAMPLE_COUNT_4_BIT))
+        vk.msaa_samples = VK_SAMPLE_COUNT_4_BIT;
+    else if (wanted >= 2 && (supported & VK_SAMPLE_COUNT_2_BIT))
+        vk.msaa_samples = VK_SAMPLE_COUNT_2_BIT;
+
+    ri.Printf(PRINT_ALL, "MSAA: %dx\n", (int)vk.msaa_samples);
+}
+
+
+// Multisampled color image for MSAA. It is resolved into the scene image
+// within the render pass, so it never needs real memory on tiled GPUs.
+static void vk_createMsaaImage(uint32_t w, uint32_t h)
+{
+    VkImageCreateInfo desc;
+    memset(&desc, 0, sizeof(desc));
+    desc.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
+    desc.imageType = VK_IMAGE_TYPE_2D;
+    desc.format = vk.surface_format.format;
+    desc.extent.width = w;
+    desc.extent.height = h;
+    desc.extent.depth = 1;
+    desc.mipLevels = 1;
+    desc.arrayLayers = 1;
+    desc.samples = vk.msaa_samples;
+    desc.tiling = VK_IMAGE_TILING_OPTIMAL;
+    desc.usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSIENT_ATTACHMENT_BIT;
+    desc.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
+    desc.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+    VK_CHECK(qvkCreateImage(vk.device, &desc, NULL, &vk.msaa_image));
+
+    VkMemoryRequirements memory_requirements;
+    qvkGetImageMemoryRequirements(vk.device, vk.msaa_image, &memory_requirements);
+
+    VkMemoryAllocateInfo alloc_info;
+    alloc_info.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
+    alloc_info.pNext = NULL;
+    alloc_info.allocationSize = memory_requirements.size;
+    alloc_info.memoryTypeIndex = find_transient_memory_type(memory_requirements.memoryTypeBits);
+    VK_CHECK(qvkAllocateMemory(vk.device, &alloc_info, NULL, &vk.msaa_image_memory));
+    VK_CHECK(qvkBindImageMemory(vk.device, vk.msaa_image, vk.msaa_image_memory, 0));
+
+    VkImageViewCreateInfo view;
+    memset(&view, 0, sizeof(view));
+    view.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
+    view.image = vk.msaa_image;
+    view.viewType = VK_IMAGE_VIEW_TYPE_2D;
+    view.format = vk.surface_format.format;
+    view.components.r = VK_COMPONENT_SWIZZLE_IDENTITY;
+    view.components.g = VK_COMPONENT_SWIZZLE_IDENTITY;
+    view.components.b = VK_COMPONENT_SWIZZLE_IDENTITY;
+    view.components.a = VK_COMPONENT_SWIZZLE_IDENTITY;
+    view.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+    view.subresourceRange.levelCount = 1;
+    view.subresourceRange.layerCount = 1;
+    VK_CHECK(qvkCreateImageView(vk.device, &view, NULL, &vk.msaa_image_view));
 }
 
 
@@ -481,6 +565,8 @@ void vk_createFrameBuffers(uint32_t w, uint32_t h)
 	vk_createRenderPass(vk.device);
 	vk_createPresentRenderPass(vk.device);
 	vk_createSceneImage(w, h);
+	if (vk.msaa_samples != VK_SAMPLE_COUNT_1_BIT)
+		vk_createMsaaImage(w, h);
 	vk.present_width = w;
 	vk.present_height = h;
 
@@ -506,8 +592,12 @@ void vk_createFrameBuffers(uint32_t w, uint32_t h)
     {
         // set color and depth attachment; the scene is drawn offscreen
         // and copied to the swapchain image by the gamma pass
-        VkImageView attachments[2] = {
-            vk.scene_image_view, vk.depth_image_view };
+        // with MSAA, draw into the multisampled image and resolve
+        // into the scene image
+        const VkBool32 msaa = (vk.msaa_samples != VK_SAMPLE_COUNT_1_BIT);
+        VkImageView attachments[3] = {
+            msaa ? vk.msaa_image_view : vk.scene_image_view,
+            vk.depth_image_view, vk.scene_image_view };
         
         VkFramebufferCreateInfo desc;
         desc.sType = VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO;
@@ -518,7 +608,7 @@ void vk_createFrameBuffers(uint32_t w, uint32_t h)
         // passes the framebuffer will be compatible with. See 
         // Render Pass Compatibility for details.
         desc.renderPass = vk.render_pass;
-        desc.attachmentCount = 2;
+        desc.attachmentCount = msaa ? 3 : 2;
         // pAttachments is an array of VkImageView handles, each 
         // of which will be used as the corresponding attachment
         // in a render pass instance.
@@ -581,6 +671,14 @@ void vk_destroyFrameBuffers(void)
     qvkDestroyImageView(vk.device, vk.scene_image_view, NULL);
     qvkDestroyImage(vk.device, vk.scene_image, NULL);
     qvkFreeMemory(vk.device, vk.scene_image_memory, NULL);
+
+    if (vk.msaa_image != VK_NULL_HANDLE)
+    {
+        qvkDestroyImageView(vk.device, vk.msaa_image_view, NULL);
+        qvkDestroyImage(vk.device, vk.msaa_image, NULL);
+        qvkFreeMemory(vk.device, vk.msaa_image_memory, NULL);
+        vk.msaa_image = VK_NULL_HANDLE;
+    }
 }
 
 

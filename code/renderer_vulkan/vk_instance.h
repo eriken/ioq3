@@ -214,6 +214,14 @@ struct Vk_Instance {
 	VkDeviceMemory scene_image_memory;
 	VkImageView scene_image_view;
 
+	// With MSAA (msaa_samples above 1) the scene is drawn into msaa_image
+	// and the depth image with that many samples, and resolved into
+	// scene_image at the end of render_pass.
+	VkSampleCountFlagBits msaa_samples;
+	VkImage msaa_image;
+	VkDeviceMemory msaa_image_memory;
+	VkImageView msaa_image_view;
+
 	VkRenderPass render_pass;
 	VkFramebuffer framebuffers[MAX_SWAPCHAIN_IMAGES];
 

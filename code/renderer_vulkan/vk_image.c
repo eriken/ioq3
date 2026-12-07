@@ -98,6 +98,25 @@ uint32_t find_memory_type(uint32_t memory_type_bits, VkMemoryPropertyFlags prope
 }
 
 
+// For attachments made with VK_IMAGE_USAGE_TRANSIENT_ATTACHMENT_BIT, whose
+// contents never leave the render pass: lazily allocated memory if there is
+// some (memoryless on Apple GPUs, so the MSAA targets cost no memory), else
+// device local memory.
+uint32_t find_transient_memory_type(uint32_t memory_type_bits)
+{
+    uint32_t i;
+    for (i = 0; i < vk.devMemProperties.memoryTypeCount; i++)
+    {
+        if ( (memory_type_bits & (1 << i)) && (vk.devMemProperties.memoryTypes[i].propertyFlags &
+                VK_MEMORY_PROPERTY_LAZILY_ALLOCATED_BIT) )
+        {
+            return i;
+        }
+    }
+    return find_memory_type(memory_type_bits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
+}
+
+
 static void vk_createStagingBuffer(uint32_t size)
 {
 

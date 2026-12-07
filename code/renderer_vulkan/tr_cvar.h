@@ -70,6 +70,7 @@ extern cvar_t	*r_colorMipLevels;				// development aid to see texture mip usage
 extern cvar_t	*r_picmip;						// controls picmip values
 extern cvar_t	*r_ext_texture_filter_anisotropic;	// anisotropic filtering on/off
 extern cvar_t	*r_ext_max_anisotropy;			// its level, 2 to 16
+extern cvar_t	*r_ext_multisample;				// MSAA samples: 0, 2, 4 or 8
 extern cvar_t	*r_offsetFactor;
 extern cvar_t	*r_offsetUnits;
 
