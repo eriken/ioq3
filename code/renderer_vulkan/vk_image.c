@@ -637,7 +637,8 @@ image_t* R_CreateImage( const char *name, unsigned char* pic, const uint32_t wid
             }
             else
             {
-                R_MipMap2(in_ptr, base_width, base_height, dst_ptr);
+                R_MipMap2(in_ptr, base_width, base_height, dst_ptr,
+                    pImage->wrapClampMode != GL_REPEAT);
             }
 
 

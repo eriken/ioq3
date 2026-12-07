@@ -37,6 +37,6 @@ void ResampleTexture(unsigned char *pOut, const unsigned int inwidth, const unsi
 void R_BlendOverTexture(unsigned char* data, const uint32_t pixelCount, const uint32_t l);
 //void R_GammaCorrect(unsigned char* buffer, const unsigned int Size);
 void R_MipMap(const unsigned char* in, uint32_t width, uint32_t height, unsigned char* out);
-void R_MipMap2(const unsigned char* in, uint32_t inWidth, uint32_t inHeight, unsigned char* out);
+void R_MipMap2(const unsigned char* in, uint32_t inWidth, uint32_t inHeight, unsigned char* out, int clamp);
 
 #endif

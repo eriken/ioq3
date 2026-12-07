@@ -256,83 +256,63 @@ void R_MipMap(const unsigned char* in, uint32_t width, uint32_t height, unsigned
 }
 
 
+// Index of texel x in a row or column of size texels, for a texture that
+// repeats (wrap) or is clamped to its edges.
+static unsigned int MipMap2_Texel(int x, unsigned int size, int clamp)
+{
+	if ( x < 0 )
+		return clamp ? 0 : size - 1;
+	if ( (unsigned int)x >= size )
+		return clamp ? size - 1 : (unsigned int)x - size;
+	return (unsigned int)x;
+}
+
 /*
 ================
 R_MipMap2
 
-Operates in place, quartering the size of the texture
-Proper linear filter, no error checking
+Writes the next mip level of in to out, which must not overlap it
 ================
 */
-void R_MipMap2(const unsigned char* in, uint32_t inWidth, uint32_t inHeight, unsigned char* out)
+void R_MipMap2(const unsigned char* in, uint32_t inWidth, uint32_t inHeight, unsigned char* out, int clamp)
 {
-
-	int	i, j;
-
-	if ( (inWidth == 1) && (inHeight == 1) )
-    {
-        out[0] = in[0];
-		return;
-    }
-	//ri.Printf (PRINT_ALL, "\n---R_MipMap2---\n");
-    // Not run time funs, can be used for best view effects
-
-	unsigned int outWidth = inWidth >> 1;
-	unsigned int outHeight = inHeight >> 1;
-    unsigned int nBytes = outWidth * outHeight * 4;
-
-    unsigned char * temp = (unsigned char *)malloc( nBytes );
-
-	const unsigned int inWidthMask = inWidth - 1;
-	const unsigned int inHeightMask = inHeight - 1;
+	// A 4x4 tent filter (weights 1 2 2 1 in each direction) centered on
+	// each 2x2 block, so a texel also takes in its neighbours. Each side
+	// halves down to at least 1, as R_MipMap does; a side of 1 just
+	// repeats its one row or column. Textures that do not repeat are
+	// clamped at their edges instead of picking up the opposite side.
+	static const unsigned int weight[4] = { 1, 2, 2, 1 };
+	const unsigned int outWidth = inWidth > 1 ? inWidth >> 1 : 1;
+	const unsigned int outHeight = inHeight > 1 ? inHeight >> 1 : 1;
+	unsigned int i, j;
 
 	for ( i = 0 ; i < outHeight ; i++ )
-    {
+	{
+		unsigned int rows[4], m;
+
+		for ( m = 0 ; m < 4 ; m++ )
+			rows[m] = inHeight > 1 ? MipMap2_Texel( (int)(i * 2 + m) - 1, inHeight, clamp ) * inWidth : 0;
+
 		for ( j = 0 ; j < outWidth ; j++ )
-        {
-            unsigned int outIndex = i * outWidth + j;
-            unsigned int k;
+		{
+			unsigned int cols[4], k, n;
+
+			for ( n = 0 ; n < 4 ; n++ )
+				cols[n] = inWidth > 1 ? MipMap2_Texel( (int)(j * 2 + n) - 1, inWidth, clamp ) : 0;
+
 			for ( k = 0 ; k < 4 ; k++ )
-            {
-                unsigned int r0 = ((i*2-1) & inHeightMask) * inWidth;
-                unsigned int r1 = ((i*2 ) & inHeightMask) * inWidth;
-                unsigned int r2 = ((i*2+1) & inHeightMask) * inWidth;
-                unsigned int r3 = ((i*2+2) & inHeightMask) * inWidth;
+			{
+				unsigned int total = 0;
 
-                unsigned int c0 = ((j*2-1) & inWidthMask);
-                unsigned int c1 = ((j*2 ) & inWidthMask);
-                unsigned int c2 = ((j*2+1) & inWidthMask);
-                unsigned int c3 = ((j*2+2) & inWidthMask);
+				for ( m = 0 ; m < 4 ; m++ )
+					for ( n = 0 ; n < 4 ; n++ )
+						total += weight[m] * weight[n] * in[(rows[m] + cols[n]) * 4 + k];
 
-
-				unsigned int total = 
-					1 * in[(r0 + c0) * 4 + k] +
-					2 * in[(r0 + c1) * 4 + k] +
-					2 * in[(r0 + c2) * 4 + k] +
-					1 * in[(r0 + c3) * 4 + k] +
-
-					2 * in[(r1 + c0) * 4 + k] +
-					4 * in[(r1 + c1) * 4 + k] +
-					4 * in[(r1 + c2) * 4 + k] +
-					2 * in[(r1 + c3) * 4 + k] +
-
-					2 * in[(r2 + c0) * 4 + k] +
-					4 * in[(r2 + c1) * 4 + k] +
-					4 * in[(r2 + c2) * 4 + k] +
-					2 * in[(r2 + c3) * 4 + k] +
-
-					1 * in[(r3 + c0) * 4 + k] +
-					2 * in[(r3 + c1) * 4 + k] +
-					2 * in[(r3 + c2) * 4 + k] +
-					1 * in[(r3 + c3) * 4 + k] ;
-				
-                temp[4*outIndex + k] = total / 36;
+				// the weights add up to 36
+				out[(i * outWidth + j) * 4 + k] = (total + 18) / 36;
 			}
 		}
 	}
-
-	memcpy( out, temp, nBytes );
-	free( temp );
 }
 
 /*
