@@ -702,7 +702,12 @@ static void GraphicsOptions_ApplyChanges( void *unused, int notification )
 	trap_Cvar_SetValue( "r_swapInterval", s_graphicsoptions.vsync.curvalue );
 	trap_Cvar_SetValue( "r_vertexLight", s_graphicsoptions.lighting.curvalue );
 
-	if ( s_graphicsoptions.geometry.curvalue == 2 )
+	if ( s_graphicsoptions.geometry.curvalue == 3 )
+	{
+		trap_Cvar_SetValue( "r_lodBias", 0 );
+		trap_Cvar_SetValue( "r_subdivisions", 2 );
+	}
+	else if ( s_graphicsoptions.geometry.curvalue == 2 )
 	{
 		trap_Cvar_SetValue( "r_lodBias", 0 );
 		trap_Cvar_SetValue( "r_subdivisions", 4 );
@@ -898,6 +903,10 @@ static void GraphicsOptions_SetMenuItems( void )
 			s_graphicsoptions.geometry.curvalue = 1;
 		}
 	}
+	else if ( trap_Cvar_VariableValue( "r_subdivisions" ) <= 2 )
+	{
+		s_graphicsoptions.geometry.curvalue = 3;
+	}
 	else
 	{
 		s_graphicsoptions.geometry.curvalue = 2;
@@ -1018,6 +1027,7 @@ void GraphicsOptions_MenuInit( void )
 		"Low",
 		"Medium",
 		"High",
+		"Very High",
 		NULL
 	};
 	static const char *renderer_names[] =

@@ -222,6 +222,8 @@ Cvars for image quality:
 
   * `r_subdivisions`        - Curve tessellation quality.
                                 4 - Default. Lower = smoother curves.
+                              The Geometric Detail menu setting picks 2 (Very
+                              High), 4 (High), 12 (Medium) or 20 (Low).
 
   * `r_vertexLight`         - Use vertex lighting instead of lightmaps.
                               Better performance, lower visual quality.
