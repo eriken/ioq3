@@ -222,6 +222,8 @@ GRAPHICS OPTIONS MENU
 #define ID_DISPLAY		107
 #define ID_SOUND		108
 #define ID_RATIO		110
+#define ID_VSYNC		111
+#define ID_MAXFPS		112
 
 typedef struct {
 	menuframework_s	menu;
@@ -240,6 +242,8 @@ typedef struct {
 	menulist_s		mode;
 	menuslider_s	tq;
 	menulist_s  	fs;
+	menulist_s  	vsync;
+	menulist_s  	maxfps;
 	menulist_s  	lighting;
 	menulist_s  	geometry;
 	menulist_s  	filter;
@@ -253,6 +257,7 @@ typedef struct
 {
 	int mode;
 	qboolean fullscreen;
+	int vsync;
 	int tq;
 	int lighting;
 	int geometry;
@@ -262,29 +267,50 @@ typedef struct
 static InitialVideoOptions_s	s_ivo;
 static graphicsoptions_t		s_graphicsoptions;	
 
+// vsync is not part of the presets: picking one keeps the current setting
 static InitialVideoOptions_s s_ivo_templates[] =
 {
 	{
-		6, qtrue, 3, 0, 2, 1
+		6, qtrue, 0, 3, 0, 2, 1
 	},
 	{
-		4, qtrue, 2, 0, 1, 1	// JDC: this was tq 3
+		4, qtrue, 0, 2, 0, 1, 1	// JDC: this was tq 3
 	},
 	{
-		3, qtrue, 2, 0, 1, 0
+		3, qtrue, 0, 2, 0, 1, 0
 	},
 	{
-		2, qtrue, 1, 0, 0, 0
+		2, qtrue, 0, 1, 0, 0, 0
 	},
 	{
-		2, qtrue, 1, 1, 0, 0
+		2, qtrue, 0, 1, 1, 0, 0
 	},
 	{
-		3, qtrue, 1, 0, 1, 0
+		3, qtrue, 0, 1, 0, 1, 0
 	}
 };
 
 #define NUM_IVO_TEMPLATES ( ARRAY_LEN( s_ivo_templates ) )
+
+// Max FPS choices for com_maxfps. The frame timer counts whole milliseconds,
+// so only caps of 1000/n hold steady; these are the useful ones (166 and 333
+// run at 166.7 and 333.3). 0 is unlimited.
+static const int maxfpsValues[] = { 60, 85, 125, 166, 250, 333, 0 };
+#define NUM_MAXFPS_VALUES ( ARRAY_LEN( maxfpsValues ) )
+
+static const char *maxfpsNames[ NUM_MAXFPS_VALUES + 2 ] =
+{
+	"60",
+	"85",
+	"125",
+	"166",
+	"250",
+	"333",
+	"Unlimited",
+	NULL,	// a value set in the console or config, if it is not listed
+	NULL
+};
+static char maxfpsCustom[ 16 ];
 
 static const char *builtinResolutions[ ] =
 {
@@ -443,6 +469,7 @@ static void GraphicsOptions_GetInitialVideo( void )
 {
 	s_ivo.mode        = s_graphicsoptions.mode.curvalue;
 	s_ivo.fullscreen  = s_graphicsoptions.fs.curvalue;
+	s_ivo.vsync       = s_graphicsoptions.vsync.curvalue;
 	s_ivo.tq          = s_graphicsoptions.tq.curvalue;
 	s_ivo.lighting    = s_graphicsoptions.lighting.curvalue;
 	s_ivo.geometry    = s_graphicsoptions.geometry.curvalue;
@@ -564,6 +591,13 @@ static void GraphicsOptions_UpdateMenuItems( void )
 		s_graphicsoptions.mode.generic.flags &= ~QMF_GRAYED;
 	}
 
+	// with vsync on, the display's refresh rate sets the frame rate and
+	// the engine ignores com_maxfps
+	if ( s_graphicsoptions.vsync.curvalue )
+		s_graphicsoptions.maxfps.generic.flags |= QMF_GRAYED;
+	else
+		s_graphicsoptions.maxfps.generic.flags &= ~QMF_GRAYED;
+
 	s_graphicsoptions.apply.generic.flags |= QMF_HIDDEN|QMF_INACTIVE;
 
 	if ( s_ivo.mode != s_graphicsoptions.mode.curvalue )
@@ -571,6 +605,10 @@ static void GraphicsOptions_UpdateMenuItems( void )
 		s_graphicsoptions.apply.generic.flags &= ~(QMF_HIDDEN|QMF_INACTIVE);
 	}
 	if ( s_ivo.fullscreen != s_graphicsoptions.fs.curvalue )
+	{
+		s_graphicsoptions.apply.generic.flags &= ~(QMF_HIDDEN|QMF_INACTIVE);
+	}
+	if ( s_ivo.vsync != s_graphicsoptions.vsync.curvalue )
 	{
 		s_graphicsoptions.apply.generic.flags &= ~(QMF_HIDDEN|QMF_INACTIVE);
 	}
@@ -632,6 +670,7 @@ static void GraphicsOptions_ApplyChanges( void *unused, int notification )
 		trap_Cvar_SetValue( "r_mode", s_graphicsoptions.mode.curvalue );
 
 	trap_Cvar_SetValue( "r_fullscreen", s_graphicsoptions.fs.curvalue );
+	trap_Cvar_SetValue( "r_swapInterval", s_graphicsoptions.vsync.curvalue );
 	trap_Cvar_SetValue( "r_vertexLight", s_graphicsoptions.lighting.curvalue );
 
 	if ( s_graphicsoptions.geometry.curvalue == 2 )
@@ -696,6 +735,15 @@ static void GraphicsOptions_Event( void* ptr, int event ) {
 		s_graphicsoptions.geometry.curvalue    = ivo->geometry;
 		s_graphicsoptions.filter.curvalue      = ivo->filter;
 		s_graphicsoptions.fs.curvalue          = ivo->fullscreen;
+		break;
+
+	case ID_MAXFPS:
+		// not latched, so it takes effect at once, without Apply
+		if ( s_graphicsoptions.maxfps.curvalue < NUM_MAXFPS_VALUES )
+			trap_Cvar_SetValue( "com_maxfps",
+				maxfpsValues[ s_graphicsoptions.maxfps.curvalue ] );
+		else
+			trap_Cvar_Set( "com_maxfps", maxfpsCustom );
 		break;
 
 	case ID_DRIVERINFO:
@@ -786,6 +834,8 @@ static void GraphicsOptions_SetMenuItems( void )
 	s_graphicsoptions.ratio.curvalue =
 		resToRatio[ s_graphicsoptions.mode.curvalue ];
 	s_graphicsoptions.fs.curvalue = trap_Cvar_VariableValue("r_fullscreen");
+	// the value Apply would keep, which may be waiting for a vid_restart
+	s_graphicsoptions.vsync.curvalue = trap_Cvar_VariableValue( "r_swapInterval" ) != 0;
 	s_graphicsoptions.tq.curvalue = 3-trap_Cvar_VariableValue( "r_picmip");
 	if ( s_graphicsoptions.tq.curvalue < 0 )
 	{
@@ -821,6 +871,36 @@ static void GraphicsOptions_SetMenuItems( void )
 	{
 		s_graphicsoptions.geometry.curvalue = 2;
 	}
+}
+
+/*
+=================
+GraphicsOptions_InitMaxFPS
+
+Selects com_maxfps in the list; a value that is not listed gets an entry
+of its own. Must run before the control is added, which counts the names.
+=================
+*/
+static void GraphicsOptions_InitMaxFPS( void )
+{
+	int i, value = trap_Cvar_VariableValue( "com_maxfps" );
+
+	if ( value < 0 )
+		value = 0;
+
+	maxfpsNames[ NUM_MAXFPS_VALUES ] = NULL;
+	for ( i = 0; i < NUM_MAXFPS_VALUES; i++ )
+	{
+		if ( maxfpsValues[ i ] == value )
+		{
+			s_graphicsoptions.maxfps.curvalue = i;
+			return;
+		}
+	}
+
+	Com_sprintf( maxfpsCustom, sizeof( maxfpsCustom ), "%d", value );
+	maxfpsNames[ NUM_MAXFPS_VALUES ] = maxfpsCustom;
+	s_graphicsoptions.maxfps.curvalue = NUM_MAXFPS_VALUES;
 }
 
 /*
@@ -991,6 +1071,28 @@ void GraphicsOptions_MenuInit( void )
 	s_graphicsoptions.fs.itemnames	      = enabled_names;
 	y += BIGCHAR_HEIGHT+2;
 
+	// references/modifies "r_swapInterval"
+	s_graphicsoptions.vsync.generic.type     = MTYPE_SPINCONTROL;
+	s_graphicsoptions.vsync.generic.name     = "V-Sync:";
+	s_graphicsoptions.vsync.generic.flags    = QMF_PULSEIFFOCUS|QMF_SMALLFONT;
+	s_graphicsoptions.vsync.generic.x        = 400;
+	s_graphicsoptions.vsync.generic.y        = y;
+	s_graphicsoptions.vsync.generic.id       = ID_VSYNC;
+	s_graphicsoptions.vsync.itemnames        = enabled_names;
+	y += BIGCHAR_HEIGHT+2;
+
+	// references/modifies "com_maxfps"
+	s_graphicsoptions.maxfps.generic.type     = MTYPE_SPINCONTROL;
+	s_graphicsoptions.maxfps.generic.name     = "Max FPS:";
+	s_graphicsoptions.maxfps.generic.flags    = QMF_PULSEIFFOCUS|QMF_SMALLFONT;
+	s_graphicsoptions.maxfps.generic.x        = 400;
+	s_graphicsoptions.maxfps.generic.y        = y;
+	s_graphicsoptions.maxfps.generic.callback = GraphicsOptions_Event;
+	s_graphicsoptions.maxfps.generic.id       = ID_MAXFPS;
+	s_graphicsoptions.maxfps.itemnames        = maxfpsNames;
+	GraphicsOptions_InitMaxFPS();
+	y += BIGCHAR_HEIGHT+2;
+
 	// references/modifies "r_vertexLight"
 	s_graphicsoptions.lighting.generic.type  = MTYPE_SPINCONTROL;
 	s_graphicsoptions.lighting.generic.name	 = "Lighting:";
@@ -1073,6 +1175,8 @@ void GraphicsOptions_MenuInit( void )
 	Menu_AddItem( &s_graphicsoptions.menu, ( void * ) &s_graphicsoptions.ratio );
 	Menu_AddItem( &s_graphicsoptions.menu, ( void * ) &s_graphicsoptions.mode );
 	Menu_AddItem( &s_graphicsoptions.menu, ( void * ) &s_graphicsoptions.fs );
+	Menu_AddItem( &s_graphicsoptions.menu, ( void * ) &s_graphicsoptions.vsync );
+	Menu_AddItem( &s_graphicsoptions.menu, ( void * ) &s_graphicsoptions.maxfps );
 	Menu_AddItem( &s_graphicsoptions.menu, ( void * ) &s_graphicsoptions.lighting );
 	Menu_AddItem( &s_graphicsoptions.menu, ( void * ) &s_graphicsoptions.geometry );
 	Menu_AddItem( &s_graphicsoptions.menu, ( void * ) &s_graphicsoptions.tq );

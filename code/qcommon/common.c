@@ -58,6 +58,7 @@ cvar_t	*com_timescale;
 cvar_t	*com_fixedtime;
 cvar_t	*com_journal;
 cvar_t	*com_maxfps;
+static cvar_t	*com_swapInterval;	// the renderer's r_swapInterval (vsync)
 cvar_t	*com_timedemo;
 cvar_t	*com_sv_running;
 cvar_t	*com_cl_running;
@@ -2667,6 +2668,9 @@ void Com_Init( char *commandLine ) {
 	// init commands and vars
 	//
 	com_maxfps = Cvar_Get ("com_maxfps", "85", CVAR_ARCHIVE);
+	// registered by the renderer too, with the same default and flags;
+	// its integer is the value in use until the next vid_restart
+	com_swapInterval = Cvar_Get ("r_swapInterval", "0", CVAR_ARCHIVE | CVAR_LATCH);
 	com_blood = Cvar_Get ("com_blood", "1", CVAR_ARCHIVE);
 
 	com_logfile = Cvar_Get ("logfile", "0", CVAR_TEMP );
@@ -3016,6 +3020,8 @@ void Com_Frame( void ) {
 				minMsec = 1000 / com_maxfpsMinimized->integer;
 			else if(com_unfocused->integer && com_maxfpsUnfocused->integer > 0)
 				minMsec = 1000 / com_maxfpsUnfocused->integer;
+			else if(com_swapInterval->integer > 0)
+				minMsec = 1;	// vsync paces the frames; com_maxfps is ignored
 			else if(com_maxfps->integer > 0)
 				minMsec = 1000 / com_maxfps->integer;
 			else
