@@ -976,7 +976,6 @@ void UI_Cache_f( void ) {
 	ServerOptions_Cache();
 	DriverInfo_Cache();
 	GraphicsOptions_Cache();
-	UI_DisplayOptionsMenu_Cache();
 	UI_SoundOptionsMenu_Cache();
 	UI_SPLevelMenu_Cache();
 	UI_SPSkillMenu_Cache();

@@ -39,7 +39,6 @@ SOUND OPTIONS MENU
 #define ART_ACCEPT1			"menu/art/accept_1"
 
 #define ID_GRAPHICS			10
-#define ID_DISPLAY			11
 #define ID_SOUND			12
 #define ID_EFFECTSVOLUME	14
 #define ID_MUSICVOLUME		15
@@ -55,7 +54,6 @@ typedef struct {
 	menubitmap_s		framer;
 
 	menutext_s			graphics;
-	menutext_s			display;
 	menutext_s			sound;
 
 	menuslider_s		sfxvolume;
@@ -86,11 +84,6 @@ static void UI_SoundOptionsMenu_Event( void* ptr, int event ) {
 	case ID_GRAPHICS:
 		UI_PopMenu();
 		UI_GraphicsOptionsMenu();
-		break;
-
-	case ID_DISPLAY:
-		UI_PopMenu();
-		UI_DisplayOptionsMenu();
 		break;
 
 	case ID_SOUND:
@@ -197,27 +190,17 @@ static void UI_SoundOptionsMenu_Init( void ) {
 	soundOptionsInfo.graphics.generic.id		= ID_GRAPHICS;
 	soundOptionsInfo.graphics.generic.callback	= UI_SoundOptionsMenu_Event;
 	soundOptionsInfo.graphics.generic.x			= 216;
-	soundOptionsInfo.graphics.generic.y			= 240 - 3 * PROP_HEIGHT / 2;
+	soundOptionsInfo.graphics.generic.y			= 240 - PROP_HEIGHT;
 	soundOptionsInfo.graphics.string			= "GRAPHICS";
 	soundOptionsInfo.graphics.style				= UI_RIGHT;
 	soundOptionsInfo.graphics.color				= color_red;
-
-	soundOptionsInfo.display.generic.type		= MTYPE_PTEXT;
-	soundOptionsInfo.display.generic.flags		= QMF_RIGHT_JUSTIFY|QMF_PULSEIFFOCUS;
-	soundOptionsInfo.display.generic.id			= ID_DISPLAY;
-	soundOptionsInfo.display.generic.callback	= UI_SoundOptionsMenu_Event;
-	soundOptionsInfo.display.generic.x			= 216;
-	soundOptionsInfo.display.generic.y			= 240 - PROP_HEIGHT / 2;
-	soundOptionsInfo.display.string				= "DISPLAY";
-	soundOptionsInfo.display.style				= UI_RIGHT;
-	soundOptionsInfo.display.color				= color_red;
 
 	soundOptionsInfo.sound.generic.type			= MTYPE_PTEXT;
 	soundOptionsInfo.sound.generic.flags		= QMF_RIGHT_JUSTIFY;
 	soundOptionsInfo.sound.generic.id			= ID_SOUND;
 	soundOptionsInfo.sound.generic.callback		= UI_SoundOptionsMenu_Event;
 	soundOptionsInfo.sound.generic.x			= 216;
-	soundOptionsInfo.sound.generic.y			= 240 + PROP_HEIGHT / 2;
+	soundOptionsInfo.sound.generic.y			= 240;
 	soundOptionsInfo.sound.string				= "SOUND";
 	soundOptionsInfo.sound.style				= UI_RIGHT;
 	soundOptionsInfo.sound.color				= color_red;
@@ -281,7 +264,6 @@ static void UI_SoundOptionsMenu_Init( void ) {
 	Menu_AddItem( &soundOptionsInfo.menu, ( void * ) &soundOptionsInfo.framel );
 	Menu_AddItem( &soundOptionsInfo.menu, ( void * ) &soundOptionsInfo.framer );
 	Menu_AddItem( &soundOptionsInfo.menu, ( void * ) &soundOptionsInfo.graphics );
-	Menu_AddItem( &soundOptionsInfo.menu, ( void * ) &soundOptionsInfo.display );
 	Menu_AddItem( &soundOptionsInfo.menu, ( void * ) &soundOptionsInfo.sound );
 	Menu_AddItem( &soundOptionsInfo.menu, ( void * ) &soundOptionsInfo.sfxvolume );
 	Menu_AddItem( &soundOptionsInfo.menu, ( void * ) &soundOptionsInfo.musicvolume );

@@ -36,7 +36,6 @@ SYSTEM CONFIGURATION MENU
 #define ART_BACK1			"menu/art/back_1"
 
 #define ID_GRAPHICS			10
-#define ID_DISPLAY			11
 #define ID_SOUND			12
 #define ID_BACK				14
 
@@ -50,7 +49,6 @@ typedef struct {
 	menubitmap_s	framer;
 
 	menutext_s		graphics;
-	menutext_s		display;
 	menutext_s		sound;
 	menubitmap_s	back;
 } optionsmenu_t;
@@ -71,10 +69,6 @@ static void Options_Event( void* ptr, int event ) {
 	switch( ((menucommon_s*)ptr)->id ) {
 	case ID_GRAPHICS:
 		UI_GraphicsOptionsMenu();
-		break;
-
-	case ID_DISPLAY:
-		UI_DisplayOptionsMenu();
 		break;
 
 	case ID_SOUND:
@@ -146,7 +140,7 @@ void Options_MenuInit( void ) {
 	s_options.framer.width  	   = 256;
 	s_options.framer.height  	   = 334;
 
-	y = 168 + VERTICAL_SPACING / 2;
+	y = 168 + VERTICAL_SPACING;
 	s_options.graphics.generic.type		= MTYPE_PTEXT;
 	s_options.graphics.generic.flags	= QMF_CENTER_JUSTIFY|QMF_PULSEIFFOCUS;
 	s_options.graphics.generic.callback	= Options_Event;
@@ -156,17 +150,6 @@ void Options_MenuInit( void ) {
 	s_options.graphics.string			= "GRAPHICS";
 	s_options.graphics.color			= color_red;
 	s_options.graphics.style			= UI_CENTER;
-
-	y += VERTICAL_SPACING;
-	s_options.display.generic.type		= MTYPE_PTEXT;
-	s_options.display.generic.flags		= QMF_CENTER_JUSTIFY|QMF_PULSEIFFOCUS;
-	s_options.display.generic.callback	= Options_Event;
-	s_options.display.generic.id		= ID_DISPLAY;
-	s_options.display.generic.x			= 320;
-	s_options.display.generic.y			= y;
-	s_options.display.string			= "DISPLAY";
-	s_options.display.color				= color_red;
-	s_options.display.style				= UI_CENTER;
 
 	y += VERTICAL_SPACING;
 	s_options.sound.generic.type		= MTYPE_PTEXT;
@@ -195,7 +178,6 @@ void Options_MenuInit( void ) {
 	Menu_AddItem( &s_options.menu, ( void * ) &s_options.framel );
 	Menu_AddItem( &s_options.menu, ( void * ) &s_options.framer );
 	Menu_AddItem( &s_options.menu, ( void * ) &s_options.graphics );
-	Menu_AddItem( &s_options.menu, ( void * ) &s_options.display );
 	Menu_AddItem( &s_options.menu, ( void * ) &s_options.sound );
 	Menu_AddItem( &s_options.menu, ( void * ) &s_options.back );
 }

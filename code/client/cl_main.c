@@ -3656,6 +3656,12 @@ void CL_Init( void ) {
 
 	cl_timeout = Cvar_Get ("cl_timeout", "200", 0);
 
+	// the 3D view always fills the window: shrinking it was a speed-up for
+	// 1999 hardware. Read-only, so cgame's sizeup/sizedown and a value left
+	// in q3config.cfg cannot change it; the binds are dropped in
+	// Key_SetBinding.
+	Cvar_Get ("cg_viewsize", "100", CVAR_ROM);
+
 	cl_timeNudge = Cvar_Get ("cl_timeNudge", "0", CVAR_TEMP );
 	cl_shownet = Cvar_Get ("cl_shownet", "0", CVAR_TEMP );
 	cl_showSend = Cvar_Get ("cl_showSend", "0", CVAR_TEMP );

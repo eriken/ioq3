@@ -716,12 +716,6 @@ void UI_SaveConfigMenu_Cache( void );
 void UI_SaveConfigMenu( void );
 
 //
-// ui_display.c
-//
-void UI_DisplayOptionsMenu_Cache( void );
-void UI_DisplayOptionsMenu( void );
-
-//
 // ui_sound.c
 //
 void UI_SoundOptionsMenu_Cache( void );

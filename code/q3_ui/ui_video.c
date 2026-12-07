@@ -219,11 +219,11 @@ GRAPHICS OPTIONS MENU
 #define ID_MODE			104
 #define ID_DRIVERINFO	105
 #define ID_GRAPHICS		106
-#define ID_DISPLAY		107
 #define ID_SOUND		108
 #define ID_RATIO		110
 #define ID_VSYNC		111
 #define ID_MAXFPS		112
+#define ID_BRIGHTNESS	113
 
 typedef struct {
 	menuframework_s	menu;
@@ -233,7 +233,6 @@ typedef struct {
 	menubitmap_s	framer;
 
 	menutext_s		graphics;
-	menutext_s		display;
 	menutext_s		sound;
 
 	menulist_s		list;
@@ -244,6 +243,7 @@ typedef struct {
 	menulist_s  	fs;
 	menulist_s  	vsync;
 	menulist_s  	maxfps;
+	menulist_s  	brightness;
 	menulist_s  	lighting;
 	menulist_s  	geometry;
 	menulist_s  	filter;
@@ -311,6 +311,20 @@ static const char *maxfpsNames[ NUM_MAXFPS_VALUES + 2 ] =
 	NULL
 };
 static char maxfpsCustom[ 16 ];
+
+// Brightness choices for r_gamma: 0.5 to 2.0 in tenths, as on the old
+// Display menu slider (the renderer accepts up to 3.0, which washes out)
+#define BRIGHTNESS_MIN		5	// in tenths
+#define NUM_BRIGHTNESS		16
+
+static const char *brightnessNames[ NUM_BRIGHTNESS + 2 ] =
+{
+	"0.5", "0.6", "0.7", "0.8", "0.9", "1.0", "1.1", "1.2",
+	"1.3", "1.4", "1.5", "1.6", "1.7", "1.8", "1.9", "2.0",
+	NULL,	// a value set in the console or config, if it is not listed
+	NULL
+};
+static char brightnessCustom[ 16 ];
 
 static const char *builtinResolutions[ ] =
 {
@@ -746,6 +760,14 @@ static void GraphicsOptions_Event( void* ptr, int event ) {
 			trap_Cvar_Set( "com_maxfps", maxfpsCustom );
 		break;
 
+	case ID_BRIGHTNESS:
+		// applied every frame by the renderer, so no Apply; the extra
+		// entry is a value the menu leaves as it is
+		if ( s_graphicsoptions.brightness.curvalue < NUM_BRIGHTNESS )
+			trap_Cvar_SetValue( "r_gamma",
+				( BRIGHTNESS_MIN + s_graphicsoptions.brightness.curvalue ) / 10.0f );
+		break;
+
 	case ID_DRIVERINFO:
 		UI_DriverInfo_Menu();
 		break;
@@ -755,11 +777,6 @@ static void GraphicsOptions_Event( void* ptr, int event ) {
 		break;
 
 	case ID_GRAPHICS:
-		break;
-
-	case ID_DISPLAY:
-		UI_PopMenu();
-		UI_DisplayOptionsMenu();
 		break;
 
 	case ID_SOUND:
@@ -904,6 +921,32 @@ static void GraphicsOptions_InitMaxFPS( void )
 }
 
 /*
+=================
+GraphicsOptions_InitBrightness
+
+Selects r_gamma in the list; a value that is not a listed step gets an
+entry of its own. Must run before the control is added.
+=================
+*/
+static void GraphicsOptions_InitBrightness( void )
+{
+	float value = trap_Cvar_VariableValue( "r_gamma" ) * 10;
+	int step = (int)( value + 0.5f );
+
+	brightnessNames[ NUM_BRIGHTNESS ] = NULL;
+	if ( step >= BRIGHTNESS_MIN && step < BRIGHTNESS_MIN + NUM_BRIGHTNESS
+		&& value - step < 0.01f && step - value < 0.01f )
+	{
+		s_graphicsoptions.brightness.curvalue = step - BRIGHTNESS_MIN;
+		return;
+	}
+
+	trap_Cvar_VariableStringBuffer( "r_gamma", brightnessCustom, sizeof( brightnessCustom ) );
+	brightnessNames[ NUM_BRIGHTNESS ] = brightnessCustom;
+	s_graphicsoptions.brightness.curvalue = NUM_BRIGHTNESS;
+}
+
+/*
 ================
 GraphicsOptions_MenuInit
 ================
@@ -995,27 +1038,17 @@ void GraphicsOptions_MenuInit( void )
 	s_graphicsoptions.graphics.generic.id		= ID_GRAPHICS;
 	s_graphicsoptions.graphics.generic.callback	= GraphicsOptions_Event;
 	s_graphicsoptions.graphics.generic.x		= 216;
-	s_graphicsoptions.graphics.generic.y		= 240 - 3 * PROP_HEIGHT / 2;
+	s_graphicsoptions.graphics.generic.y		= 240 - PROP_HEIGHT;
 	s_graphicsoptions.graphics.string			= "GRAPHICS";
 	s_graphicsoptions.graphics.style			= UI_RIGHT;
 	s_graphicsoptions.graphics.color			= color_red;
-
-	s_graphicsoptions.display.generic.type		= MTYPE_PTEXT;
-	s_graphicsoptions.display.generic.flags		= QMF_RIGHT_JUSTIFY|QMF_PULSEIFFOCUS;
-	s_graphicsoptions.display.generic.id		= ID_DISPLAY;
-	s_graphicsoptions.display.generic.callback	= GraphicsOptions_Event;
-	s_graphicsoptions.display.generic.x			= 216;
-	s_graphicsoptions.display.generic.y			= 240 - PROP_HEIGHT / 2;
-	s_graphicsoptions.display.string			= "DISPLAY";
-	s_graphicsoptions.display.style				= UI_RIGHT;
-	s_graphicsoptions.display.color				= color_red;
 
 	s_graphicsoptions.sound.generic.type		= MTYPE_PTEXT;
 	s_graphicsoptions.sound.generic.flags		= QMF_RIGHT_JUSTIFY|QMF_PULSEIFFOCUS;
 	s_graphicsoptions.sound.generic.id			= ID_SOUND;
 	s_graphicsoptions.sound.generic.callback	= GraphicsOptions_Event;
 	s_graphicsoptions.sound.generic.x			= 216;
-	s_graphicsoptions.sound.generic.y			= 240 + PROP_HEIGHT / 2;
+	s_graphicsoptions.sound.generic.y			= 240;
 	s_graphicsoptions.sound.string				= "SOUND";
 	s_graphicsoptions.sound.style				= UI_RIGHT;
 	s_graphicsoptions.sound.color				= color_red;
@@ -1093,6 +1126,18 @@ void GraphicsOptions_MenuInit( void )
 	GraphicsOptions_InitMaxFPS();
 	y += BIGCHAR_HEIGHT+2;
 
+	// references/modifies "r_gamma"
+	s_graphicsoptions.brightness.generic.type     = MTYPE_SPINCONTROL;
+	s_graphicsoptions.brightness.generic.name     = "Brightness:";
+	s_graphicsoptions.brightness.generic.flags    = QMF_PULSEIFFOCUS|QMF_SMALLFONT;
+	s_graphicsoptions.brightness.generic.x        = 400;
+	s_graphicsoptions.brightness.generic.y        = y;
+	s_graphicsoptions.brightness.generic.callback = GraphicsOptions_Event;
+	s_graphicsoptions.brightness.generic.id       = ID_BRIGHTNESS;
+	s_graphicsoptions.brightness.itemnames        = brightnessNames;
+	GraphicsOptions_InitBrightness();
+	y += BIGCHAR_HEIGHT+2;
+
 	// references/modifies "r_vertexLight"
 	s_graphicsoptions.lighting.generic.type  = MTYPE_SPINCONTROL;
 	s_graphicsoptions.lighting.generic.name	 = "Lighting:";
@@ -1167,7 +1212,6 @@ void GraphicsOptions_MenuInit( void )
 	Menu_AddItem( &s_graphicsoptions.menu, ( void * ) &s_graphicsoptions.framer );
 
 	Menu_AddItem( &s_graphicsoptions.menu, ( void * ) &s_graphicsoptions.graphics );
-	Menu_AddItem( &s_graphicsoptions.menu, ( void * ) &s_graphicsoptions.display );
 	Menu_AddItem( &s_graphicsoptions.menu, ( void * ) &s_graphicsoptions.sound );
 
 	Menu_AddItem( &s_graphicsoptions.menu, ( void * ) &s_graphicsoptions.list );
@@ -1177,6 +1221,7 @@ void GraphicsOptions_MenuInit( void )
 	Menu_AddItem( &s_graphicsoptions.menu, ( void * ) &s_graphicsoptions.fs );
 	Menu_AddItem( &s_graphicsoptions.menu, ( void * ) &s_graphicsoptions.vsync );
 	Menu_AddItem( &s_graphicsoptions.menu, ( void * ) &s_graphicsoptions.maxfps );
+	Menu_AddItem( &s_graphicsoptions.menu, ( void * ) &s_graphicsoptions.brightness );
 	Menu_AddItem( &s_graphicsoptions.menu, ( void * ) &s_graphicsoptions.lighting );
 	Menu_AddItem( &s_graphicsoptions.menu, ( void * ) &s_graphicsoptions.geometry );
 	Menu_AddItem( &s_graphicsoptions.menu, ( void * ) &s_graphicsoptions.tq );

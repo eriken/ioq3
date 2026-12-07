@@ -915,6 +915,12 @@ void Key_SetBinding( int keynum, const char *binding ) {
 		return;
 	}
 
+	// the screen size is locked at 100% (cg_viewsize, see CL_Init), so drop
+	// the keys that change it; default.cfg binds them to - and +
+	if ( !Q_stricmp( binding, "sizeup" ) || !Q_stricmp( binding, "sizedown" ) ) {
+		binding = "";
+	}
+
 	// free old bindings
 	if ( keys[ keynum ].binding ) {
 		Z_Free( keys[ keynum ].binding );
