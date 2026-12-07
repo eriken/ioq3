@@ -51,6 +51,7 @@ GAME OPTIONS MENU
 #define ID_DRAWTEAMOVERLAY		136
 #define ID_ALLOWDOWNLOAD			137
 #define ID_BACK					138
+#define ID_FOV					139
 
 #define	NUM_CROSSHAIRS			10
 
@@ -63,6 +64,7 @@ typedef struct {
 	menubitmap_s		framer;
 
 	menulist_s			crosshair;
+	menulist_s			fov;
 	menuradiobutton_s	simpleitems;
 	menuradiobutton_s	brass;
 	menuradiobutton_s	wallmarks;
@@ -89,6 +91,50 @@ static const char *teamoverlay_names[] =
 	NULL
 };
 
+// Field of View choices for cg_fov, in degrees
+static const int fovValues[] = { 90, 95, 100, 105, 110, 115, 120 };
+#define NUM_FOV_VALUES ( ARRAY_LEN( fovValues ) )
+
+static const char *fovNames[ NUM_FOV_VALUES + 2 ] =
+{
+	"90",
+	"95",
+	"100",
+	"105",
+	"110",
+	"115",
+	"120",
+	NULL,	// a value set in the console or config, if it is not listed
+	NULL
+};
+static char fovCustom[ 16 ];
+
+/*
+=================
+Preferences_InitFOV
+
+Selects cg_fov in the list; a value that is not listed gets an entry of
+its own. Must run before the control is added, which counts the names.
+=================
+*/
+static void Preferences_InitFOV( void ) {
+	int i;
+	float value = trap_Cvar_VariableValue( "cg_fov" );
+
+	fovNames[ NUM_FOV_VALUES ] = NULL;
+	for ( i = 0; i < NUM_FOV_VALUES; i++ ) {
+		if ( fovValues[ i ] == value ) {
+			s_preferences.fov.curvalue = i;
+			return;
+		}
+	}
+
+	// keep the cvar's own text, so a fractional value is not rounded
+	trap_Cvar_VariableStringBuffer( "cg_fov", fovCustom, sizeof( fovCustom ) );
+	fovNames[ NUM_FOV_VALUES ] = fovCustom;
+	s_preferences.fov.curvalue = NUM_FOV_VALUES;
+}
+
 static void Preferences_SetMenuItems( void ) {
 	s_preferences.crosshair.curvalue		= (int)trap_Cvar_VariableValue( "cg_drawCrosshair" ) % NUM_CROSSHAIRS;
 	s_preferences.simpleitems.curvalue		= trap_Cvar_VariableValue( "cg_simpleItems" ) != 0;
@@ -112,6 +158,13 @@ static void Preferences_Event( void* ptr, int notification ) {
 	switch( ((menucommon_s*)ptr)->id ) {
 	case ID_CROSSHAIR:
 		trap_Cvar_SetValue( "cg_drawCrosshair", s_preferences.crosshair.curvalue );
+		break;
+
+	case ID_FOV:
+		if ( s_preferences.fov.curvalue < NUM_FOV_VALUES )
+			trap_Cvar_SetValue( "cg_fov", fovValues[ s_preferences.fov.curvalue ] );
+		else
+			trap_Cvar_Set( "cg_fov", fovCustom );
 		break;
 
 	case ID_SIMPLEITEMS:
@@ -262,7 +315,19 @@ static void Preferences_MenuInit( void ) {
 	s_preferences.crosshair.generic.right		= PREFERENCES_X_POS + 48;
 	s_preferences.crosshair.numitems			= NUM_CROSSHAIRS;
 
+	// references/modifies "cg_fov"
 	y += BIGCHAR_HEIGHT+2+4;
+	s_preferences.fov.generic.type        = MTYPE_SPINCONTROL;
+	s_preferences.fov.generic.name        = "Field of View:";
+	s_preferences.fov.generic.flags       = QMF_PULSEIFFOCUS|QMF_SMALLFONT;
+	s_preferences.fov.generic.callback    = Preferences_Event;
+	s_preferences.fov.generic.id          = ID_FOV;
+	s_preferences.fov.generic.x           = PREFERENCES_X_POS;
+	s_preferences.fov.generic.y           = y;
+	s_preferences.fov.itemnames           = fovNames;
+	Preferences_InitFOV();
+
+	y += BIGCHAR_HEIGHT+2;
 	s_preferences.simpleitems.generic.type        = MTYPE_RADIOBUTTON;
 	s_preferences.simpleitems.generic.name	      = "Simple Items:";
 	s_preferences.simpleitems.generic.flags	      = QMF_PULSEIFFOCUS|QMF_SMALLFONT;
@@ -369,6 +434,7 @@ static void Preferences_MenuInit( void ) {
 	Menu_AddItem( &s_preferences.menu, &s_preferences.framer );
 
 	Menu_AddItem( &s_preferences.menu, &s_preferences.crosshair );
+	Menu_AddItem( &s_preferences.menu, &s_preferences.fov );
 	Menu_AddItem( &s_preferences.menu, &s_preferences.simpleitems );
 	Menu_AddItem( &s_preferences.menu, &s_preferences.wallmarks );
 	Menu_AddItem( &s_preferences.menu, &s_preferences.brass );
