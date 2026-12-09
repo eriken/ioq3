@@ -215,7 +215,6 @@ GRAPHICS OPTIONS MENU
 
 #define ID_BACK2		101
 #define ID_FULLSCREEN	102
-#define ID_LIST			103
 #define ID_MODE			104
 #define ID_DRIVERINFO	105
 #define ID_GRAPHICS		106
@@ -235,7 +234,6 @@ typedef struct {
 	menutext_s		graphics;
 	menutext_s		sound;
 
-	menulist_s		list;
 	menulist_s		renderer;
 	menulist_s		ratio;
 	menulist_s		mode;
@@ -269,30 +267,6 @@ typedef struct
 static InitialVideoOptions_s	s_ivo;
 static graphicsoptions_t		s_graphicsoptions;	
 
-// vsync, anisotropic filtering and anti-aliasing are not part of the
-// presets: picking one keeps their current settings
-static InitialVideoOptions_s s_ivo_templates[] =
-{
-	{
-		6, qtrue, 0, 3, 0, 2, 0
-	},
-	{
-		4, qtrue, 0, 2, 0, 1, 0	// JDC: this was tq 3
-	},
-	{
-		3, qtrue, 0, 2, 0, 1, 0
-	},
-	{
-		2, qtrue, 0, 1, 0, 0, 0
-	},
-	{
-		2, qtrue, 0, 1, 1, 0, 0
-	},
-	{
-		3, qtrue, 0, 1, 0, 1, 0
-	}
-};
-
 // Anisotropic Filtering choices: r_ext_max_anisotropy, with 0 meaning
 // r_ext_texture_filter_anisotropic off. Textures are always trilinear.
 static const int anisoValues[] = { 0, 2, 4, 8, 16 };
@@ -301,8 +275,6 @@ static const int anisoValues[] = { 0, 2, 4, 8, 16 };
 // Anti-aliasing choices: r_ext_multisample, the MSAA sample count
 static const int msaaValues[] = { 0, 2, 4, 8 };
 #define NUM_MSAA_VALUES ( ARRAY_LEN( msaaValues ) )
-
-#define NUM_IVO_TEMPLATES ( ARRAY_LEN( s_ivo_templates ) )
 
 // Max FPS choices for com_maxfps. The frame timer counts whole milliseconds,
 // so only caps of 1000/n hold steady; these are the useful ones (166 and 333
@@ -570,35 +542,6 @@ static void GraphicsOptions_GetResolutions( void )
 
 /*
 =================
-GraphicsOptions_CheckConfig
-=================
-*/
-static void GraphicsOptions_CheckConfig( void )
-{
-	int i;
-
-	for ( i = 0; i < NUM_IVO_TEMPLATES-1; i++ )
-	{
-		if ( GraphicsOptions_FindDetectedResolution(s_ivo_templates[i].mode) != s_graphicsoptions.mode.curvalue )
-			continue;
-		if ( s_ivo_templates[i].fullscreen != s_graphicsoptions.fs.curvalue )
-			continue;
-		if ( s_ivo_templates[i].tq != s_graphicsoptions.tq.curvalue )
-			continue;
-		if ( s_ivo_templates[i].lighting != s_graphicsoptions.lighting.curvalue )
-			continue;
-		if ( s_ivo_templates[i].geometry != s_graphicsoptions.geometry.curvalue )
-			continue;
-		s_graphicsoptions.list.curvalue = i;
-		return;
-	}
-
-	// return 'Custom' ivo template
-	s_graphicsoptions.list.curvalue = NUM_IVO_TEMPLATES - 1;
-}
-
-/*
-=================
 GraphicsOptions_UpdateMenuItems
 =================
 */
@@ -657,8 +600,6 @@ static void GraphicsOptions_UpdateMenuItems( void )
 	{
 		s_graphicsoptions.apply.generic.flags &= ~(QMF_HIDDEN|QMF_INACTIVE);
 	}
-
-	GraphicsOptions_CheckConfig();
 }	
 
 /*
@@ -744,8 +685,6 @@ GraphicsOptions_Event
 =================
 */
 static void GraphicsOptions_Event( void* ptr, int event ) {
-	InitialVideoOptions_s *ivo;
-
 	if( event != QM_ACTIVATED ) {
 	 	return;
 	}
@@ -759,18 +698,6 @@ static void GraphicsOptions_Event( void* ptr, int event ) {
 	case ID_MODE:
 		s_graphicsoptions.ratio.curvalue =
 			resToRatio[ s_graphicsoptions.mode.curvalue ];
-		break;
-
-	case ID_LIST:
-		ivo = &s_ivo_templates[s_graphicsoptions.list.curvalue];
-
-		s_graphicsoptions.mode.curvalue        = GraphicsOptions_FindDetectedResolution(ivo->mode);
-		s_graphicsoptions.ratio.curvalue =
-			resToRatio[ s_graphicsoptions.mode.curvalue ];
-		s_graphicsoptions.tq.curvalue          = ivo->tq;
-		s_graphicsoptions.lighting.curvalue    = ivo->lighting;
-		s_graphicsoptions.geometry.curvalue    = ivo->geometry;
-		s_graphicsoptions.fs.curvalue          = ivo->fullscreen;
 		break;
 
 	case ID_MAXFPS:
@@ -976,17 +903,6 @@ GraphicsOptions_MenuInit
 */
 void GraphicsOptions_MenuInit( void )
 {
-	static const char *s_graphics_options_names[] =
-	{
-		"Very High Quality",
-		"High Quality",
-		"Normal",
-		"Fast",
-		"Fastest",
-		"Custom",
-		NULL
-	};
-
 	static const char *lighting_names[] =
 	{
 		"Lightmap",
@@ -1100,16 +1016,7 @@ void GraphicsOptions_MenuInit( void )
 	s_graphicsoptions.sound.color				= color_red;
 
 
-	y = 240 - 7 * (BIGCHAR_HEIGHT + 2);
-	s_graphicsoptions.list.generic.type     = MTYPE_SPINCONTROL;
-	s_graphicsoptions.list.generic.name     = "Graphics Settings:";
-	s_graphicsoptions.list.generic.flags    = QMF_PULSEIFFOCUS|QMF_SMALLFONT;
-	s_graphicsoptions.list.generic.x        = 400;
-	s_graphicsoptions.list.generic.y        = y;
-	s_graphicsoptions.list.generic.callback = GraphicsOptions_Event;
-	s_graphicsoptions.list.generic.id       = ID_LIST;
-	s_graphicsoptions.list.itemnames        = s_graphics_options_names;
-	y += 2 * ( BIGCHAR_HEIGHT + 2 );
+	y = 240 - 6 * (BIGCHAR_HEIGHT + 2);
 
 	// read-only: Vulkan is the only renderer
 	s_graphicsoptions.renderer.generic.type     = MTYPE_SPINCONTROL;
@@ -1268,7 +1175,6 @@ void GraphicsOptions_MenuInit( void )
 	Menu_AddItem( &s_graphicsoptions.menu, ( void * ) &s_graphicsoptions.graphics );
 	Menu_AddItem( &s_graphicsoptions.menu, ( void * ) &s_graphicsoptions.sound );
 
-	Menu_AddItem( &s_graphicsoptions.menu, ( void * ) &s_graphicsoptions.list );
 	Menu_AddItem( &s_graphicsoptions.menu, ( void * ) &s_graphicsoptions.renderer );
 	Menu_AddItem( &s_graphicsoptions.menu, ( void * ) &s_graphicsoptions.ratio );
 	Menu_AddItem( &s_graphicsoptions.menu, ( void * ) &s_graphicsoptions.mode );

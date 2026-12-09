@@ -1283,11 +1283,11 @@ Team Arena's Graphics tab came with OpenGL-era rows (GL Driver, GL
 Extensions, Color Depth, Texture Quality, Texture Filter, Compress
 Textures) and Quality presets that dropped the window to 800x600. The
 rows are replaced with the base game's Graphics page (see q3_ui's
-ui_video.c), in both System menus:
+ui_video.c), in both System menus, without the presets:
 
-  Graphics Settings, Graphics API, Aspect Ratio, Resolution, Fullscreen,
-  V-Sync, Max FPS, Brightness, Lighting, Geometric Detail, Texture
-  Detail, Anisotropic Filter and Anti-aliasing.
+  Graphics API, Aspect Ratio, Resolution, Fullscreen, V-Sync, Max FPS,
+  Brightness, Lighting, Geometric Detail, Texture Detail, Anisotropic
+  Filter and Anti-aliasing.
 
 As in the base game, Max FPS and Brightness apply at once. The other rows
 set ui_gfx* cvars that Apply writes to the renderer's cvars before a
@@ -1299,29 +1299,6 @@ The rows are lists that match and set their cvar by its text, because the
 menu code sets a non-whole value with %f, which the qvm gets wrong.
 ===============
 */
-
-typedef struct {
-	int mode;
-	qboolean fullscreen;
-	int tq;
-	int lighting;
-	int geometry;
-} uiGfxPreset_t;
-
-// the base game's presets, the last one "Custom"; V-Sync, Anisotropic
-// Filter and Anti-aliasing are not part of them
-static const uiGfxPreset_t uiGfxPresets[] = {
-	{ 6, qtrue, 3, 0, 2 },
-	{ 4, qtrue, 2, 0, 1 },
-	{ 3, qtrue, 2, 0, 1 },
-	{ 2, qtrue, 1, 0, 0 },
-	{ 2, qtrue, 1, 1, 0 },
-	{ 3, qtrue, 1, 0, 1 }
-};
-
-static const char *uiGfxPresetNames[] = {
-	"Very High Quality", "High Quality", "Normal", "Fast", "Fastest", "Custom"
-};
 
 static const int uiGfxAnisoValues[] = { 0, 2, 4, 8, 16 };
 static const int uiGfxMsaaValues[] = { 0, 2, 4, 8 };
@@ -1349,7 +1326,7 @@ static int uiGfxRatioToMode[UI_GFX_MAX_MODES];
 
 // the rows: which cvar each sets, and the action run when it changes
 enum {
-	GFX_PRESET, GFX_API, GFX_RATIO, GFX_MODE, GFX_FULLSCREEN, GFX_VSYNC,
+	GFX_API, GFX_RATIO, GFX_MODE, GFX_FULLSCREEN, GFX_VSYNC,
 	GFX_MAXFPS, GFX_BRIGHTNESS, GFX_LIGHTING, GFX_GEOMETRY, GFX_TEXTURE,
 	GFX_ANISO, GFX_MSAA, GFX_ROWS
 };
@@ -1361,7 +1338,6 @@ typedef struct {
 } uiGfxRow_t;
 
 static const uiGfxRow_t uiGfxRows[GFX_ROWS] = {
-	{ "Graphics Settings:", "ui_gfxPreset", "uiScript gfxPreset" },
 	{ "Graphics API:", "ui_gfxAPI", NULL },
 	{ "Aspect Ratio:", "ui_gfxRatio", "uiScript gfxRatio" },
 	{ "Resolution:", "ui_gfxMode", "uiScript gfxMode" },
@@ -1590,41 +1566,15 @@ static void UI_GfxInitNumberList( int row, const char **labels, const char **val
 
 /*
 ===============
-UI_GfxCheckPreset
-
-Show the preset that matches the rows, or Custom.
-===============
-*/
-static void UI_GfxCheckPreset( void ) {
-	int i;
-
-	for ( i = 0; i < ARRAY_LEN( uiGfxPresets ) - 1; i++ ) {
-		const uiGfxPreset_t *p = &uiGfxPresets[i];
-
-		if ( UI_GfxFindDetectedMode( p->mode ) == UI_GfxGet( GFX_MODE ) &&
-			p->fullscreen == UI_GfxGet( GFX_FULLSCREEN ) &&
-			p->tq == UI_GfxGet( GFX_TEXTURE ) &&
-			p->lighting == UI_GfxGet( GFX_LIGHTING ) &&
-			p->geometry == UI_GfxGet( GFX_GEOMETRY ) ) {
-			break;
-		}
-	}
-	UI_GfxSet( GFX_PRESET, i );
-}
-
-/*
-===============
 UI_GfxUpdate
 
-After a row changed: pick the matching preset, and show Apply if a value
-it writes differs from when the page opened.
+After a row changed: show Apply if a value it writes differs from when
+the page opened.
 ===============
 */
 static void UI_GfxUpdate( void ) {
 	qboolean changed = qfalse;
 	int row;
-
-	UI_GfxCheckPreset();
 
 	for ( row = GFX_RATIO; row < GFX_ROWS; row++ ) {
 		if ( row == GFX_MAXFPS || row == GFX_BRIGHTNESS || row == GFX_RATIO ) {
@@ -1668,7 +1618,6 @@ static void UI_GfxLoad( void ) {
 	}
 	UI_GfxGetRatios();
 
-	UI_GfxListIndexed( GFX_PRESET, uiGfxPresetNames, ARRAY_LEN( uiGfxPresetNames ) );
 	UI_GfxListIndexed( GFX_API, apiNames, ARRAY_LEN( apiNames ) );
 	UI_GfxListIndexed( GFX_FULLSCREEN, offOn, ARRAY_LEN( offOn ) );
 	UI_GfxListIndexed( GFX_VSYNC, offOn, ARRAY_LEN( offOn ) );
@@ -1738,39 +1687,6 @@ static void UI_GfxLoad( void ) {
 		uiGfxInitial[i] = UI_GfxGet( i );
 	}
 	UI_GfxUpdate();
-}
-
-/*
-===============
-UI_GfxPreset
-
-Set the rows of the chosen preset.
-===============
-*/
-static void UI_GfxPreset( void ) {
-	int preset = UI_GfxGet( GFX_PRESET );
-	const uiGfxPreset_t *p;
-	int mode;
-
-	if ( preset < 0 || preset >= ARRAY_LEN( uiGfxPresets ) ) {
-		return;
-	}
-	p = &uiGfxPresets[preset];
-
-	mode = UI_GfxFindDetectedMode( p->mode );
-	if ( mode < 0 ) {
-		mode = 0;
-	}
-	UI_GfxSet( GFX_MODE, mode );
-	UI_GfxSet( GFX_RATIO, uiGfxModeToRatio[mode] );
-	UI_GfxSet( GFX_FULLSCREEN, p->fullscreen );
-	UI_GfxSet( GFX_TEXTURE, p->tq );
-	UI_GfxSet( GFX_LIGHTING, p->lighting );
-	UI_GfxSet( GFX_GEOMETRY, p->geometry );
-
-	UI_GfxUpdate();
-	// keep Custom selected when it was picked
-	UI_GfxSet( GFX_PRESET, preset == ARRAY_LEN( uiGfxPresets ) - 1 ? preset : UI_GfxGet( GFX_PRESET ) );
 }
 
 static void UI_GfxRatio( void ) {
@@ -4186,81 +4102,6 @@ static void UI_Update(const char *name) {
 				trap_Cvar_SetValue( "r_subdivisions", 20 );
 			break;
 		}
-	} else if (Q_stricmp(name, "ui_glCustom") == 0) {
-		switch (val) {
-			case 0:	// high quality
-				trap_Cvar_SetValue( "r_fullScreen", 1 );
-				trap_Cvar_SetValue( "r_subdivisions", 4 );
-				trap_Cvar_SetValue( "r_vertexlight", 0 );
-				trap_Cvar_SetValue( "r_lodbias", 0 );
-				trap_Cvar_SetValue( "r_colorbits", 32 );
-				trap_Cvar_SetValue( "r_depthbits", 24 );
-				trap_Cvar_SetValue( "r_stencilbits", 8 );
-				trap_Cvar_SetValue( "r_picmip", 0 );
-				trap_Cvar_SetValue( "r_mode", 4 );
-				trap_Cvar_Set( "ui_videomode", "800x600" );
-				trap_Cvar_SetValue( "r_texturebits", 32 );
-				trap_Cvar_SetValue( "r_fastSky", 0 );
-				trap_Cvar_SetValue( "r_inGameVideo", 1 );
-				trap_Cvar_SetValue( "cg_shadows", 1 );
-				trap_Cvar_SetValue( "cg_brassTime", 2500 );
-				trap_Cvar_Set( "r_texturemode", "GL_LINEAR_MIPMAP_LINEAR" );
-			break;
-			case 1: // normal 
-				trap_Cvar_SetValue( "r_fullScreen", 1 );
-				trap_Cvar_SetValue( "r_subdivisions", 12 );
-				trap_Cvar_SetValue( "r_vertexlight", 0 );
-				trap_Cvar_SetValue( "r_lodbias", 0 );
-				trap_Cvar_SetValue( "r_colorbits", 0 );
-				trap_Cvar_SetValue( "r_depthbits", 0 );
-				trap_Cvar_Reset( "r_stencilbits" );
-				trap_Cvar_SetValue( "r_picmip", 1 );
-				trap_Cvar_SetValue( "r_mode", 3 );
-				trap_Cvar_Set( "ui_videomode", "640x480" );
-				trap_Cvar_SetValue( "r_texturebits", 0 );
-				trap_Cvar_SetValue( "r_fastSky", 0 );
-				trap_Cvar_SetValue( "r_inGameVideo", 1 );
-				trap_Cvar_SetValue( "cg_brassTime", 2500 );
-				trap_Cvar_Set( "r_texturemode", "GL_LINEAR_MIPMAP_LINEAR" );
-				trap_Cvar_SetValue( "cg_shadows", 0 );
-			break;
-			case 2: // fast
-				trap_Cvar_SetValue( "r_fullScreen", 1 );
-				trap_Cvar_SetValue( "r_subdivisions", 8 );
-				trap_Cvar_SetValue( "r_vertexlight", 0 );
-				trap_Cvar_SetValue( "r_lodbias", 1 );
-				trap_Cvar_SetValue( "r_colorbits", 0 );
-				trap_Cvar_SetValue( "r_depthbits", 0 );
-				trap_Cvar_Reset( "r_stencilbits" );
-				trap_Cvar_SetValue( "r_picmip", 1 );
-				trap_Cvar_SetValue( "r_mode", 3 );
-				trap_Cvar_Set( "ui_videomode", "640x480" );
-				trap_Cvar_SetValue( "r_texturebits", 0 );
-				trap_Cvar_SetValue( "cg_shadows", 0 );
-				trap_Cvar_SetValue( "r_fastSky", 1 );
-				trap_Cvar_SetValue( "r_inGameVideo", 0 );
-				trap_Cvar_SetValue( "cg_brassTime", 0 );
-				trap_Cvar_Set( "r_texturemode", "GL_LINEAR_MIPMAP_NEAREST" );
-			break;
-			case 3: // fastest
-				trap_Cvar_SetValue( "r_fullScreen", 1 );
-				trap_Cvar_SetValue( "r_subdivisions", 20 );
-				trap_Cvar_SetValue( "r_vertexlight", 1 );
-				trap_Cvar_SetValue( "r_lodbias", 2 );
-				trap_Cvar_SetValue( "r_colorbits", 16 );
-				trap_Cvar_SetValue( "r_depthbits", 16 );
-				trap_Cvar_SetValue( "r_stencilbits", 0 );
-				trap_Cvar_SetValue( "r_mode", 3 );
-				trap_Cvar_Set( "ui_videomode", "640x480" );
-				trap_Cvar_SetValue( "r_picmip", 2 );
-				trap_Cvar_SetValue( "r_texturebits", 16 );
-				trap_Cvar_SetValue( "cg_shadows", 0 );
-				trap_Cvar_SetValue( "cg_brassTime", 0 );
-				trap_Cvar_SetValue( "r_fastSky", 1 );
-				trap_Cvar_SetValue( "r_inGameVideo", 0 );
-				trap_Cvar_Set( "r_texturemode", "GL_LINEAR_MIPMAP_NEAREST" );
-			break;
-		}
 	} else if (Q_stricmp(name, "ui_mousePitch") == 0) {
 		if (val == 0) {
 			trap_Cvar_SetValue( "m_pitch", 0.022f );
@@ -4637,14 +4478,10 @@ static void UI_RunMenuScript(char **args) {
 				trap_Cvar_Set( "cl_paused", "0" );
 				Menus_CloseAll();
 			}
-		} else if (Q_stricmp(command, "glCustom") == 0) {
-			trap_Cvar_Set("ui_glCustom", "4");
 		} else if (Q_stricmp(command, "gfxLoad") == 0) {
 			UI_GfxLoad();
 		} else if (Q_stricmp(command, "gfxUpdate") == 0) {
 			UI_GfxUpdate();
-		} else if (Q_stricmp(command, "gfxPreset") == 0) {
-			UI_GfxPreset();
 		} else if (Q_stricmp(command, "gfxRatio") == 0) {
 			UI_GfxRatio();
 		} else if (Q_stricmp(command, "gfxMode") == 0) {
