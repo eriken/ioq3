@@ -1905,6 +1905,99 @@ static void UI_GfxReplaceRows( const char *name ) {
 
 /*
 ===============
+UI_TrimOtherTab
+
+Trim the Other tab of a System menu as the base game did its Display,
+Sound and Network pages:
+
+* Brightness is on the Graphics page, and Screen Size is locked at 100%
+  (cg_viewsize, see CL_Init), so the Display section goes.
+* Sound Quality set s_khz, which the engine no longer reads; it mixes at
+  44.1 kHz.
+* Net Data Rate chose a modem speed for rate, which the engine keeps at
+  25000 or more (see CL_Init), so the Network section goes.
+
+The Sound section, Effects Volume, Music Volume and Doppler Sound, moves
+up into the Display section's place.
+===============
+*/
+static void UI_TrimOtherTab( const char *name ) {
+	menuDef_t *menu = Menus_FindByName( name );
+	itemDef_t *display = NULL, *sound = NULL, *network = NULL;
+	itemDef_t *quality = NULL, *doppler = NULL;
+	float shift, step;
+	int i;
+
+	if ( !menu ) {
+		return;
+	}
+
+	for ( i = 0; i < menu->itemCount; i++ ) {
+		itemDef_t *item = menu->items[i];
+
+		// sound is all the tab has left
+		if ( item->window.name && !Q_stricmp( item->window.name, "ctr_other" ) &&
+			item->text && !Q_stricmp( item->text, "Other" ) ) {
+			item->text = "Sound";
+		}
+
+		if ( !item->window.name || Q_stricmp( item->window.name, "other" ) ) {
+			continue;
+		}
+		if ( item->text && !item->cvar ) {
+			if ( !Q_stricmp( item->text, "Display" ) ) {
+				display = item;
+			} else if ( !Q_stricmp( item->text, "Sound" ) ) {
+				sound = item;
+			} else if ( !Q_stricmp( item->text, "Network" ) ) {
+				network = item;
+			}
+		} else if ( item->cvar && !Q_stricmp( item->cvar, "s_khz" ) ) {
+			quality = item;
+		} else if ( item->cvar && !Q_stricmp( item->cvar, "s_doppler" ) ) {
+			doppler = item;
+		}
+	}
+
+	// not there, or already trimmed when the menus load again
+	if ( !display || !sound || !network || !quality || !doppler ) {
+		return;
+	}
+
+	shift = display->window.rectClient.y - sound->window.rectClient.y;
+	step = doppler->window.rectClient.y - quality->window.rectClient.y;
+
+	for ( i = 0; i < menu->itemCount; i++ ) {
+		itemDef_t *item = menu->items[i];
+		rectDef_t *r = &item->window.rectClient;
+
+		if ( !item->window.name || Q_stricmp( item->window.name, "other" ) ) {
+			continue;
+		}
+
+		if ( item == display || item == network || item == quality ||
+			( item->cvar && ( !Q_stricmp( item->cvar, "r_gamma" ) || !Q_stricmp( item->cvar, "cg_viewsize" ) ||
+				!Q_stricmp( item->cvar, "rate" ) ) ) ) {
+			UI_HideMenuItem( item );
+			continue;
+		}
+
+		// the frames around the sections: keep the Sound one, a row shorter
+		if ( !item->text && !item->cvar ) {
+			if ( sound->window.rectClient.y < r->y || sound->window.rectClient.y >= r->y + r->h ) {
+				UI_HideMenuItem( item );
+				continue;
+			}
+			r->h -= step;
+			item->window.rect.h -= step;
+		}
+
+		UI_MoveMenuItem( item, 0, item == doppler ? shift - step : shift );
+	}
+}
+
+/*
+===============
 UI_AdjustMenus
 
 Changes to Team Arena's menus, which come from its pak:
@@ -1916,7 +2009,8 @@ Changes to Team Arena's menus, which come from its pak:
 * Quit straight away instead of showing the credits first: confirming Quit
   opens the "quitCredit" menu, which quits when it's clicked or closed.
 * Trim the controls menus (see uiRemovedBinds).
-* Replace the Graphics rows of the System menus (see "Graphics page").
+* Replace the Graphics rows of the System menus (see "Graphics page"),
+  and trim their Other tab (see UI_TrimOtherTab).
 ===============
 */
 static void UI_AdjustMenus( void ) {
@@ -1930,6 +2024,8 @@ static void UI_AdjustMenus( void ) {
 	UI_UseSensitivityList( "ingame_controls" );
 	UI_GfxReplaceRows( "system_menu" );
 	UI_GfxReplaceRows( "ingame_system" );
+	UI_TrimOtherTab( "system_menu" );
+	UI_TrimOtherTab( "ingame_system" );
 
 	if ( menu ) {
 		for ( i = 0; i < menu->itemCount; i++ ) {
