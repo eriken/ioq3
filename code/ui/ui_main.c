@@ -1277,6 +1277,718 @@ static void UI_UseSensitivityList( const char *name ) {
 
 /*
 ===============
+Graphics page
+
+Team Arena's Graphics tab came with OpenGL-era rows (GL Driver, GL
+Extensions, Color Depth, Texture Quality, Texture Filter, Compress
+Textures) and Quality presets that dropped the window to 800x600. The
+rows are replaced with the base game's Graphics page (see q3_ui's
+ui_video.c), in both System menus:
+
+  Graphics Settings, Graphics API, Aspect Ratio, Resolution, Fullscreen,
+  V-Sync, Max FPS, Brightness, Lighting, Geometric Detail, Texture
+  Detail, Anisotropic Filter and Anti-aliasing.
+
+As in the base game, Max FPS and Brightness apply at once. The other rows
+set ui_gfx* cvars that Apply writes to the renderer's cvars before a
+vid_restart; Apply shows only once one of them changed. Aspect Ratio and
+Resolution are grayed in fullscreen, which always uses the desktop size,
+and Max FPS while V-Sync is on.
+
+The rows are lists that match and set their cvar by its text, because the
+menu code sets a non-whole value with %f, which the qvm gets wrong.
+===============
+*/
+
+typedef struct {
+	int mode;
+	qboolean fullscreen;
+	int tq;
+	int lighting;
+	int geometry;
+} uiGfxPreset_t;
+
+// the base game's presets, the last one "Custom"; V-Sync, Anisotropic
+// Filter and Anti-aliasing are not part of them
+static const uiGfxPreset_t uiGfxPresets[] = {
+	{ 6, qtrue, 3, 0, 2 },
+	{ 4, qtrue, 2, 0, 1 },
+	{ 3, qtrue, 2, 0, 1 },
+	{ 2, qtrue, 1, 0, 0 },
+	{ 2, qtrue, 1, 1, 0 },
+	{ 3, qtrue, 1, 0, 1 }
+};
+
+static const char *uiGfxPresetNames[] = {
+	"Very High Quality", "High Quality", "Normal", "Fast", "Fastest", "Custom"
+};
+
+static const int uiGfxAnisoValues[] = { 0, 2, 4, 8, 16 };
+static const int uiGfxMsaaValues[] = { 0, 2, 4, 8 };
+
+static const char *uiGfxBuiltinModes[] = {
+	"320x240", "400x300", "512x384", "640x480", "800x600", "960x720",
+	"1024x768", "1152x864", "1280x1024", "1600x1200", "2048x1536", "856x480"
+};
+
+static const char *uiGfxKnownRatios[][2] = {
+	{ "1.25:1", "5:4" }, { "1.33:1", "4:3" }, { "1.50:1", "3:2" },
+	{ "1.56:1", "14:9" }, { "1.60:1", "16:10" }, { "1.67:1", "5:3" },
+	{ "1.78:1", "16:9" }
+};
+
+#define UI_GFX_MAX_MODES	MAX_MULTI_CVARS
+
+static char uiGfxModeBuf[MAX_STRING_CHARS];
+static const char *uiGfxModes[UI_GFX_MAX_MODES];
+static int uiGfxModeCount;
+static qboolean uiGfxModesDetected;
+static char uiGfxCurrentMode[20];
+static int uiGfxModeToRatio[UI_GFX_MAX_MODES];
+static int uiGfxRatioToMode[UI_GFX_MAX_MODES];
+
+// the rows: which cvar each sets, and the action run when it changes
+enum {
+	GFX_PRESET, GFX_API, GFX_RATIO, GFX_MODE, GFX_FULLSCREEN, GFX_VSYNC,
+	GFX_MAXFPS, GFX_BRIGHTNESS, GFX_LIGHTING, GFX_GEOMETRY, GFX_TEXTURE,
+	GFX_ANISO, GFX_MSAA, GFX_ROWS
+};
+
+typedef struct {
+	const char *text;
+	const char *cvar;
+	const char *action;
+} uiGfxRow_t;
+
+static const uiGfxRow_t uiGfxRows[GFX_ROWS] = {
+	{ "Graphics Settings:", "ui_gfxPreset", "uiScript gfxPreset" },
+	{ "Graphics API:", "ui_gfxAPI", NULL },
+	{ "Aspect Ratio:", "ui_gfxRatio", "uiScript gfxRatio" },
+	{ "Resolution:", "ui_gfxMode", "uiScript gfxMode" },
+	{ "Fullscreen:", "ui_gfxFullscreen", "uiScript gfxUpdate" },
+	{ "V-Sync:", "ui_gfxVSync", "uiScript gfxUpdate" },
+	{ "Max FPS:", "com_maxfps", NULL },
+	{ "Brightness:", "r_gamma", NULL },
+	{ "Lighting:", "ui_gfxLighting", "uiScript gfxUpdate" },
+	{ "Geometric Detail:", "ui_gfxGeometry", "uiScript gfxUpdate" },
+	{ "Texture Detail:", "ui_gfxTexture", "uiScript gfxUpdate" },
+	{ "Anisotropic Filter:", "ui_gfxAniso", "uiScript gfxUpdate" },
+	{ "Anti-aliasing:", "ui_gfxMSAA", "uiScript gfxUpdate" }
+};
+
+static multiDef_t uiGfxLists[GFX_ROWS];
+
+// the values Apply would change, as the page opened
+static int uiGfxInitial[GFX_ROWS];
+
+static void UI_GfxListAdd( int row, const char *label, const char *value ) {
+	multiDef_t *list = &uiGfxLists[row];
+
+	if ( list->count >= MAX_MULTI_CVARS ) {
+		return;
+	}
+	list->cvarList[list->count] = String_Alloc( label );
+	list->cvarStr[list->count] = String_Alloc( value );
+	list->count++;
+}
+
+// a list of choices numbered from 0, for a ui_gfx* cvar
+static void UI_GfxListIndexed( int row, const char **labels, int count ) {
+	int i;
+
+	for ( i = 0; i < count; i++ ) {
+		UI_GfxListAdd( row, labels[i], va( "%i", i ) );
+	}
+}
+
+static int UI_GfxGet( int row ) {
+	return (int)trap_Cvar_VariableValue( uiGfxRows[row].cvar );
+}
+
+static void UI_GfxSet( int row, int value ) {
+	trap_Cvar_Set( uiGfxRows[row].cvar, va( "%i", value ) );
+}
+
+/*
+===============
+UI_GfxCurrentMode
+
+The window size r_mode asks for, in points; empty for the desktop size.
+===============
+*/
+static void UI_GfxCurrentMode( char *buf, int size ) {
+	int mode = trap_Cvar_VariableValue( "r_mode" );
+
+	if ( mode == -1 ) {
+		Com_sprintf( buf, size, "%ix%i", (int)trap_Cvar_VariableValue( "r_customwidth" ),
+			(int)trap_Cvar_VariableValue( "r_customheight" ) );
+	} else if ( mode >= 0 && mode < ARRAY_LEN( uiGfxBuiltinModes ) ) {
+		Q_strncpyz( buf, uiGfxBuiltinModes[mode], size );
+	} else {
+		*buf = '\0';
+	}
+}
+
+/*
+===============
+UI_GfxGetModes
+
+The resolutions the display offers (r_availableModes, the desktop size
+first) plus the current window size if missing, or the builtin modes.
+===============
+*/
+static void UI_GfxGetModes( void ) {
+	int i;
+
+	uiGfxModeCount = 0;
+	uiGfxModesDetected = qfalse;
+
+	trap_Cvar_VariableStringBuffer( "r_availableModes", uiGfxModeBuf, sizeof( uiGfxModeBuf ) );
+	if ( uiGfxModeBuf[0] ) {
+		char *s = uiGfxModeBuf;
+
+		while ( s && *s && uiGfxModeCount < UI_GFX_MAX_MODES - 1 ) {
+			uiGfxModes[uiGfxModeCount++] = s;
+			s = strchr( s, ' ' );
+			if ( s ) {
+				*s++ = '\0';
+			}
+		}
+
+		UI_GfxCurrentMode( uiGfxCurrentMode, sizeof( uiGfxCurrentMode ) );
+		if ( uiGfxCurrentMode[0] ) {
+			for ( i = 0; i < uiGfxModeCount; i++ ) {
+				if ( !strcmp( uiGfxModes[i], uiGfxCurrentMode ) ) {
+					break;
+				}
+			}
+			if ( i == uiGfxModeCount ) {
+				uiGfxModes[uiGfxModeCount++] = uiGfxCurrentMode;
+			}
+		}
+		uiGfxModesDetected = qtrue;
+	} else {
+		for ( i = 0; i < ARRAY_LEN( uiGfxBuiltinModes ); i++ ) {
+			uiGfxModes[uiGfxModeCount++] = uiGfxBuiltinModes[i];
+		}
+	}
+}
+
+/*
+===============
+UI_GfxGetRatios
+
+One aspect ratio per distinct ratio of the resolutions, with the common
+ones named ("1.78:1" is "16:9"). Integer maths, as the qvm's printf gets
+%f wrong.
+===============
+*/
+static void UI_GfxGetRatios( void ) {
+	char ratios[UI_GFX_MAX_MODES][8];
+	int ratioCount = 0;
+	int r, i;
+
+	for ( r = 0; r < uiGfxModeCount; r++ ) {
+		const char *x = strchr( uiGfxModes[r], 'x' );
+		char str[8];
+		int w, h;
+
+		w = atoi( uiGfxModes[r] );
+		h = x ? atoi( x + 1 ) : 0;
+		w = h > 0 ? ( w * 100 + h / 2 ) / h : 0;
+		Com_sprintf( str, sizeof( str ), "%i.%02i:1", w / 100, w % 100 );
+
+		for ( i = 0; i < ARRAY_LEN( uiGfxKnownRatios ); i++ ) {
+			if ( !Q_stricmp( str, uiGfxKnownRatios[i][0] ) ) {
+				Q_strncpyz( str, uiGfxKnownRatios[i][1], sizeof( str ) );
+				break;
+			}
+		}
+
+		for ( i = 0; i < ratioCount; i++ ) {
+			if ( !Q_stricmp( str, ratios[i] ) ) {
+				break;
+			}
+		}
+		if ( i == ratioCount ) {
+			Q_strncpyz( ratios[i], str, sizeof( ratios[i] ) );
+			uiGfxRatioToMode[i] = r;
+			UI_GfxListAdd( GFX_RATIO, str, va( "%i", i ) );
+			ratioCount++;
+		}
+		uiGfxModeToRatio[r] = i;
+	}
+}
+
+// the detected resolution of a builtin r_mode, or -1
+static int UI_GfxFindDetectedMode( int mode ) {
+	int i;
+
+	if ( !uiGfxModesDetected ) {
+		return mode;
+	}
+	if ( mode < 0 || mode >= ARRAY_LEN( uiGfxBuiltinModes ) ) {
+		return -1;
+	}
+	for ( i = 0; i < uiGfxModeCount; i++ ) {
+		if ( !Q_stricmp( uiGfxBuiltinModes[mode], uiGfxModes[i] ) ) {
+			return i;
+		}
+	}
+	return -1;
+}
+
+// the builtin r_mode of a listed resolution, or -1
+static int UI_GfxFindBuiltinMode( int index ) {
+	int i;
+
+	if ( !uiGfxModesDetected ) {
+		return index;
+	}
+	if ( index < 0 || index >= uiGfxModeCount ) {
+		return -1;
+	}
+	for ( i = 0; i < ARRAY_LEN( uiGfxBuiltinModes ); i++ ) {
+		if ( !Q_stricmp( uiGfxBuiltinModes[i], uiGfxModes[index] ) ) {
+			return i;
+		}
+	}
+	return -1;
+}
+
+/*
+===============
+UI_GfxInitNumberList
+
+A list of numbers for a cvar the page sets directly. A value that is not
+listed gets an entry of its own, and one that is listed is written as
+listed ("1.0" for "1"), so the list finds it by its text.
+===============
+*/
+static void UI_GfxInitNumberList( int row, const char **labels, const char **values, int count ) {
+	const char *cvar = uiGfxRows[row].cvar;
+	char current[MAX_CVAR_VALUE_STRING];
+	float value = trap_Cvar_VariableValue( cvar );
+	qboolean listed = qfalse;
+	int i;
+
+	trap_Cvar_VariableStringBuffer( cvar, current, sizeof( current ) );
+
+	for ( i = 0; i < count; i++ ) {
+		UI_GfxListAdd( row, labels[i], values[i] );
+		if ( !listed && atof( values[i] ) == value ) {
+			listed = qtrue;
+			if ( strcmp( values[i], current ) ) {
+				trap_Cvar_Set( cvar, values[i] );
+			}
+		}
+	}
+	if ( !listed ) {
+		UI_GfxListAdd( row, current, current );
+	}
+}
+
+/*
+===============
+UI_GfxCheckPreset
+
+Show the preset that matches the rows, or Custom.
+===============
+*/
+static void UI_GfxCheckPreset( void ) {
+	int i;
+
+	for ( i = 0; i < ARRAY_LEN( uiGfxPresets ) - 1; i++ ) {
+		const uiGfxPreset_t *p = &uiGfxPresets[i];
+
+		if ( UI_GfxFindDetectedMode( p->mode ) == UI_GfxGet( GFX_MODE ) &&
+			p->fullscreen == UI_GfxGet( GFX_FULLSCREEN ) &&
+			p->tq == UI_GfxGet( GFX_TEXTURE ) &&
+			p->lighting == UI_GfxGet( GFX_LIGHTING ) &&
+			p->geometry == UI_GfxGet( GFX_GEOMETRY ) ) {
+			break;
+		}
+	}
+	UI_GfxSet( GFX_PRESET, i );
+}
+
+/*
+===============
+UI_GfxUpdate
+
+After a row changed: pick the matching preset, and show Apply if a value
+it writes differs from when the page opened.
+===============
+*/
+static void UI_GfxUpdate( void ) {
+	qboolean changed = qfalse;
+	int row;
+
+	UI_GfxCheckPreset();
+
+	for ( row = GFX_RATIO; row < GFX_ROWS; row++ ) {
+		if ( row == GFX_MAXFPS || row == GFX_BRIGHTNESS || row == GFX_RATIO ) {
+			continue;
+		}
+		if ( UI_GfxGet( row ) != uiGfxInitial[row] ) {
+			changed = qtrue;
+		}
+	}
+	trap_Cvar_Set( "ui_gfxChanged", changed ? "1" : "0" );
+}
+
+/*
+===============
+UI_GfxLoad
+
+Fill the rows from the renderer's cvars, when a System menu opens.
+===============
+*/
+static void UI_GfxLoad( void ) {
+	static const char *apiNames[] = { "Vulkan" };
+	static const char *offOn[] = { "Off", "On" };
+	static const char *lightingNames[] = { "Lightmap", "Vertex" };
+	static const char *detailNames[] = { "Low", "Medium", "High", "Very High" };
+	static const char *anisoNames[] = { "Off", "2x", "4x", "8x", "16x" };
+	static const char *msaaNames[] = { "Off", "2x", "4x", "8x" };
+	static const char *maxfpsNames[] = { "60", "85", "125", "166", "250", "333", "Unlimited" };
+	static const char *maxfpsValues[] = { "60", "85", "125", "166", "250", "333", "0" };
+	const char *brightness[16];
+	char modeName[20];
+	int i, mode, value;
+
+	memset( uiGfxLists, 0, sizeof( uiGfxLists ) );
+	for ( i = 0; i < GFX_ROWS; i++ ) {
+		uiGfxLists[i].strDef = qtrue;
+	}
+
+	UI_GfxGetModes();
+	for ( i = 0; i < uiGfxModeCount; i++ ) {
+		UI_GfxListAdd( GFX_MODE, uiGfxModes[i], va( "%i", i ) );
+	}
+	UI_GfxGetRatios();
+
+	UI_GfxListIndexed( GFX_PRESET, uiGfxPresetNames, ARRAY_LEN( uiGfxPresetNames ) );
+	UI_GfxListIndexed( GFX_API, apiNames, ARRAY_LEN( apiNames ) );
+	UI_GfxListIndexed( GFX_FULLSCREEN, offOn, ARRAY_LEN( offOn ) );
+	UI_GfxListIndexed( GFX_VSYNC, offOn, ARRAY_LEN( offOn ) );
+	UI_GfxListIndexed( GFX_LIGHTING, lightingNames, ARRAY_LEN( lightingNames ) );
+	UI_GfxListIndexed( GFX_GEOMETRY, detailNames, ARRAY_LEN( detailNames ) );
+	UI_GfxListIndexed( GFX_TEXTURE, detailNames, ARRAY_LEN( detailNames ) );
+	UI_GfxListIndexed( GFX_ANISO, anisoNames, ARRAY_LEN( anisoNames ) );
+	UI_GfxListIndexed( GFX_MSAA, msaaNames, ARRAY_LEN( msaaNames ) );
+
+	UI_GfxInitNumberList( GFX_MAXFPS, maxfpsNames, maxfpsValues, ARRAY_LEN( maxfpsValues ) );
+
+	// 0.5 to 2.0 in tenths, as on the old slider
+	for ( i = 0; i < ARRAY_LEN( brightness ); i++ ) {
+		brightness[i] = String_Alloc( va( "%i.%i", ( 5 + i ) / 10, ( 5 + i ) % 10 ) );
+	}
+	UI_GfxInitNumberList( GFX_BRIGHTNESS, brightness, brightness, ARRAY_LEN( brightness ) );
+
+	UI_GfxSet( GFX_API, 0 );
+
+	// the desktop size (r_mode -2) is listed first
+	mode = UI_GfxFindDetectedMode( trap_Cvar_VariableValue( "r_mode" ) );
+	if ( mode < 0 ) {
+		mode = uiGfxModesDetected ? 0 : 3;
+		UI_GfxCurrentMode( modeName, sizeof( modeName ) );
+		for ( i = 0; modeName[0] && i < uiGfxModeCount; i++ ) {
+			if ( !Q_stricmp( modeName, uiGfxModes[i] ) ) {
+				mode = i;
+				break;
+			}
+		}
+	}
+	UI_GfxSet( GFX_MODE, mode );
+	UI_GfxSet( GFX_RATIO, uiGfxModeToRatio[mode] );
+
+	UI_GfxSet( GFX_FULLSCREEN, trap_Cvar_VariableValue( "r_fullscreen" ) != 0 );
+	UI_GfxSet( GFX_VSYNC, trap_Cvar_VariableValue( "r_swapInterval" ) != 0 );
+	UI_GfxSet( GFX_LIGHTING, trap_Cvar_VariableValue( "r_vertexLight" ) != 0 );
+
+	value = 3 - (int)trap_Cvar_VariableValue( "r_picmip" );
+	UI_GfxSet( GFX_TEXTURE, value < 0 ? 0 : value > 3 ? 3 : value );
+
+	if ( trap_Cvar_VariableValue( "r_lodBias" ) > 0 ) {
+		value = trap_Cvar_VariableValue( "r_subdivisions" ) >= 20 ? 0 : 1;
+	} else {
+		value = trap_Cvar_VariableValue( "r_subdivisions" ) <= 2 ? 3 : 2;
+	}
+	UI_GfxSet( GFX_GEOMETRY, value );
+
+	// the highest listed level not above the cvar
+	value = 0;
+	if ( trap_Cvar_VariableValue( "r_ext_texture_filter_anisotropic" ) ) {
+		int max = trap_Cvar_VariableValue( "r_ext_max_anisotropy" );
+
+		for ( i = 1; i < ARRAY_LEN( uiGfxAnisoValues ) && uiGfxAnisoValues[i] <= max; i++ ) {
+			value = i;
+		}
+	}
+	UI_GfxSet( GFX_ANISO, value );
+
+	value = 0;
+	for ( i = 1; i < ARRAY_LEN( uiGfxMsaaValues ) && uiGfxMsaaValues[i] <= trap_Cvar_VariableValue( "r_ext_multisample" ); i++ ) {
+		value = i;
+	}
+	UI_GfxSet( GFX_MSAA, value );
+
+	for ( i = 0; i < GFX_ROWS; i++ ) {
+		uiGfxInitial[i] = UI_GfxGet( i );
+	}
+	UI_GfxUpdate();
+}
+
+/*
+===============
+UI_GfxPreset
+
+Set the rows of the chosen preset.
+===============
+*/
+static void UI_GfxPreset( void ) {
+	int preset = UI_GfxGet( GFX_PRESET );
+	const uiGfxPreset_t *p;
+	int mode;
+
+	if ( preset < 0 || preset >= ARRAY_LEN( uiGfxPresets ) ) {
+		return;
+	}
+	p = &uiGfxPresets[preset];
+
+	mode = UI_GfxFindDetectedMode( p->mode );
+	if ( mode < 0 ) {
+		mode = 0;
+	}
+	UI_GfxSet( GFX_MODE, mode );
+	UI_GfxSet( GFX_RATIO, uiGfxModeToRatio[mode] );
+	UI_GfxSet( GFX_FULLSCREEN, p->fullscreen );
+	UI_GfxSet( GFX_TEXTURE, p->tq );
+	UI_GfxSet( GFX_LIGHTING, p->lighting );
+	UI_GfxSet( GFX_GEOMETRY, p->geometry );
+
+	UI_GfxUpdate();
+	// keep Custom selected when it was picked
+	UI_GfxSet( GFX_PRESET, preset == ARRAY_LEN( uiGfxPresets ) - 1 ? preset : UI_GfxGet( GFX_PRESET ) );
+}
+
+static void UI_GfxRatio( void ) {
+	int ratio = UI_GfxGet( GFX_RATIO );
+
+	if ( ratio >= 0 && ratio < uiGfxLists[GFX_RATIO].count ) {
+		UI_GfxSet( GFX_MODE, uiGfxRatioToMode[ratio] );
+	}
+	UI_GfxUpdate();
+}
+
+static void UI_GfxMode( void ) {
+	int mode = UI_GfxGet( GFX_MODE );
+
+	if ( mode >= 0 && mode < uiGfxModeCount ) {
+		UI_GfxSet( GFX_RATIO, uiGfxModeToRatio[mode] );
+	}
+	UI_GfxUpdate();
+}
+
+/*
+===============
+UI_GfxApply
+
+Write the rows to the renderer's cvars and restart the renderer.
+===============
+*/
+static void UI_GfxApply( void ) {
+	int mode = UI_GfxGet( GFX_MODE );
+	int value;
+
+	trap_Cvar_Set( "r_picmip", va( "%i", 3 - UI_GfxGet( GFX_TEXTURE ) ) );
+
+	if ( uiGfxModesDetected ) {
+		int builtin;
+
+		if ( mode < 0 || mode >= uiGfxModeCount ) {
+			mode = 0;
+		}
+		builtin = UI_GfxFindBuiltinMode( mode );
+		if ( builtin == -1 ) {
+			const char *x = strchr( uiGfxModes[mode], 'x' );
+
+			trap_Cvar_Set( "r_customwidth", va( "%i", atoi( uiGfxModes[mode] ) ) );
+			trap_Cvar_Set( "r_customheight", va( "%i", x ? atoi( x + 1 ) : 0 ) );
+		}
+		trap_Cvar_Set( "r_mode", va( "%i", builtin ) );
+	} else {
+		trap_Cvar_Set( "r_mode", va( "%i", mode ) );
+	}
+
+	trap_Cvar_Set( "r_fullscreen", va( "%i", UI_GfxGet( GFX_FULLSCREEN ) ) );
+	trap_Cvar_Set( "r_swapInterval", va( "%i", UI_GfxGet( GFX_VSYNC ) ) );
+	trap_Cvar_Set( "r_vertexLight", va( "%i", UI_GfxGet( GFX_LIGHTING ) ) );
+
+	switch ( UI_GfxGet( GFX_GEOMETRY ) ) {
+	case 3:
+		trap_Cvar_Set( "r_lodBias", "0" );
+		trap_Cvar_Set( "r_subdivisions", "2" );
+		break;
+	case 2:
+		trap_Cvar_Set( "r_lodBias", "0" );
+		trap_Cvar_Set( "r_subdivisions", "4" );
+		break;
+	case 1:
+		trap_Cvar_Set( "r_lodBias", "1" );
+		trap_Cvar_Set( "r_subdivisions", "12" );
+		break;
+	default:
+		trap_Cvar_Set( "r_lodBias", "1" );
+		trap_Cvar_Set( "r_subdivisions", "20" );
+		break;
+	}
+
+	value = UI_GfxGet( GFX_ANISO );
+	if ( value > 0 && value < ARRAY_LEN( uiGfxAnisoValues ) ) {
+		trap_Cvar_Set( "r_ext_texture_filter_anisotropic", "1" );
+		trap_Cvar_Set( "r_ext_max_anisotropy", va( "%i", uiGfxAnisoValues[value] ) );
+	} else {
+		trap_Cvar_Set( "r_ext_texture_filter_anisotropic", "0" );
+	}
+
+	value = UI_GfxGet( GFX_MSAA );
+	if ( value < 0 || value >= ARRAY_LEN( uiGfxMsaaValues ) ) {
+		value = 0;
+	}
+	trap_Cvar_Set( "r_ext_multisample", va( "%i", uiGfxMsaaValues[value] ) );
+
+	trap_Cmd_ExecuteText( EXEC_APPEND, "vid_restart\n" );
+}
+
+/*
+===============
+UI_GfxReplaceRows
+
+Replace a System menu's Graphics rows with the page's rows, copies of its
+Lighting row, spread over the space the old rows had above Apply.
+===============
+*/
+static void UI_GfxReplaceRows( const char *name ) {
+	static const vec4_t grayed = { 0.5f, 0.5f, 0.5f, 1.0f };
+	menuDef_t *menu = Menus_FindByName( name );
+	itemDef_t *model = NULL;
+	itemDef_t *apply = NULL;
+	float top = 0, bottom = 0, step;
+	const char *group;
+	qboolean first = qtrue;
+	int i, row;
+
+	if ( !menu ) {
+		return;
+	}
+
+	for ( i = 0; i < menu->itemCount; i++ ) {
+		itemDef_t *item = menu->items[i];
+
+		if ( !item->window.name || Q_stricmp( item->window.name, "graphics" ) ) {
+			continue;
+		}
+		if ( item->cvar ) {
+			if ( !Q_stricmp( item->cvar, "r_vertexlight" ) ) {
+				model = item;
+			}
+			if ( first || item->window.rectClient.y < top ) {
+				top = item->window.rectClient.y;
+			}
+			if ( first || item->window.rectClient.y > bottom ) {
+				bottom = item->window.rectClient.y;
+			}
+			first = qfalse;
+		} else if ( item->text && !Q_stricmp( item->text, "Apply" ) ) {
+			apply = item;
+		}
+	}
+
+	// not there, or already replaced when the menus load again
+	if ( !model || !apply || menu->itemCount + GFX_ROWS > MAX_MENUITEMS ) {
+		return;
+	}
+
+	// the copies take the row's name and group, which hiding it changes
+	group = model->window.group;
+	for ( i = 0; i < menu->itemCount; i++ ) {
+		itemDef_t *item = menu->items[i];
+
+		if ( item->window.name && !Q_stricmp( item->window.name, "graphics" ) && item->cvar ) {
+			UI_HideMenuItem( item );
+		}
+	}
+
+	// Apply, with its frame pieces, shows once a row changed
+	for ( i = 0; i < menu->itemCount; i++ ) {
+		itemDef_t *item = menu->items[i];
+
+		if ( item->window.name && !Q_stricmp( item->window.name, "graphics" ) &&
+			item->window.rectClient.y == apply->window.rectClient.y ) {
+			item->cvarTest = "ui_gfxChanged";
+			item->enableCvar = "1";
+			item->cvarFlags = CVAR_SHOW;
+		}
+	}
+	apply->action = "play \"sound/misc/kcaction.wav\" ; uiScript gfxApply";
+
+	step = ( bottom - top ) / ( GFX_ROWS - 1 );
+	for ( row = 0; row < GFX_ROWS; row++ ) {
+		itemDef_t *item = UI_Alloc( sizeof( itemDef_t ) );
+
+		memcpy( item, model, sizeof( itemDef_t ) );
+		item->window.name = "graphics";
+		item->window.group = group;
+		item->text = uiGfxRows[row].text;
+		item->cvar = uiGfxRows[row].cvar;
+		item->action = uiGfxRows[row].action;
+		item->typeData = &uiGfxLists[row];
+		item->mouseEnter = NULL;
+		item->mouseExit = NULL;
+		item->cvarTest = NULL;
+		item->enableCvar = NULL;
+		item->cvarFlags = 0;
+		item->window.flags &= ~WINDOW_HASFOCUS;
+		UI_MoveMenuItem( item, 0, top + row * step - model->window.rectClient.y );
+
+		switch ( row ) {
+		case GFX_API:
+			// read-only: Vulkan is the only renderer
+			item->window.flags |= WINDOW_DECORATION;
+			break;
+		case GFX_RATIO:
+		case GFX_MODE:
+			// fullscreen always uses the desktop size
+			item->cvarTest = "ui_gfxFullscreen";
+			item->enableCvar = "1";
+			item->cvarFlags = CVAR_DISABLE;
+			break;
+		case GFX_MAXFPS:
+			// with V-Sync on, the display's refresh rate sets the frame rate
+			item->cvarTest = "ui_gfxVSync";
+			item->enableCvar = "1";
+			item->cvarFlags = CVAR_DISABLE;
+			break;
+		}
+
+		menu->items[menu->itemCount++] = item;
+	}
+
+	// the menus set no color for grayed rows
+	Vector4Copy( grayed, menu->disableColor );
+
+	// fill the rows when the menu opens
+	if ( menu->onOpen ) {
+		menu->onOpen = String_Alloc( va( "%s ; uiScript gfxLoad", menu->onOpen ) );
+	} else {
+		menu->onOpen = "uiScript gfxLoad";
+	}
+}
+
+/*
+===============
 UI_AdjustMenus
 
 Changes to Team Arena's menus, which come from its pak:
@@ -1288,6 +2000,7 @@ Changes to Team Arena's menus, which come from its pak:
 * Quit straight away instead of showing the credits first: confirming Quit
   opens the "quitCredit" menu, which quits when it's clicked or closed.
 * Trim the controls menus (see uiRemovedBinds).
+* Replace the Graphics rows of the System menus (see "Graphics page").
 ===============
 */
 static void UI_AdjustMenus( void ) {
@@ -1299,6 +2012,8 @@ static void UI_AdjustMenus( void ) {
 	UI_UpdateSensitivityList();
 	UI_UseSensitivityList( "control_menu" );
 	UI_UseSensitivityList( "ingame_controls" );
+	UI_GfxReplaceRows( "system_menu" );
+	UI_GfxReplaceRows( "ingame_system" );
 
 	if ( menu ) {
 		for ( i = 0; i < menu->itemCount; i++ ) {
@@ -3924,6 +4639,18 @@ static void UI_RunMenuScript(char **args) {
 			}
 		} else if (Q_stricmp(command, "glCustom") == 0) {
 			trap_Cvar_Set("ui_glCustom", "4");
+		} else if (Q_stricmp(command, "gfxLoad") == 0) {
+			UI_GfxLoad();
+		} else if (Q_stricmp(command, "gfxUpdate") == 0) {
+			UI_GfxUpdate();
+		} else if (Q_stricmp(command, "gfxPreset") == 0) {
+			UI_GfxPreset();
+		} else if (Q_stricmp(command, "gfxRatio") == 0) {
+			UI_GfxRatio();
+		} else if (Q_stricmp(command, "gfxMode") == 0) {
+			UI_GfxMode();
+		} else if (Q_stricmp(command, "gfxApply") == 0) {
+			UI_GfxApply();
 		} else if (Q_stricmp(command, "update") == 0) {
 			const char *name;
 			if (String_Parse(args, &name)) {
