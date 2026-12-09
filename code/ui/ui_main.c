@@ -1998,6 +1998,108 @@ static void UI_TrimOtherTab( const char *name ) {
 
 /*
 ===============
+Setup side menu
+
+The Setup menu's entries (Controls, System, ...) take the focus color
+when hovered and keep it after the mouse leaves, so the last one hovered
+stayed highlighted, not the page that is open. Now hover lasts only
+while the mouse is on an entry, and the open page's entry stays in the
+focus color, whichever way the page was opened.
+===============
+*/
+static const char *uiSetupPages[][2] = {
+	{ "control_menu", "controls" },
+	{ "system_menu", "system" },
+	{ "options_menu", "gameoptions" },
+	{ "cdkey_menu", "cdkey" },
+	{ "default_menu", "defaults" },
+	{ "resetscore_menu", "scores" }
+};
+
+/*
+===============
+UI_SetupSelect
+
+Show a Setup entry as the open page's, and the others as not.
+===============
+*/
+static void UI_SetupSelect( const char *entry ) {
+	menuDef_t *menu = Menus_FindByName( "setup_menu" );
+	int i, j;
+
+	if ( !menu ) {
+		return;
+	}
+
+	for ( i = 0; i < menu->itemCount; i++ ) {
+		itemDef_t *item = menu->items[i];
+
+		for ( j = 0; j < ARRAY_LEN( uiSetupPages ); j++ ) {
+			if ( item->window.name && !Q_stricmp( item->window.name, uiSetupPages[j][1] ) ) {
+				if ( !Q_stricmp( entry, uiSetupPages[j][1] ) ) {
+					Vector4Copy( menu->focusColor, item->window.foreColor );
+				} else {
+					item->window.foreColor[0] = item->window.foreColor[1] = 1;
+					item->window.foreColor[2] = item->window.foreColor[3] = 1;
+				}
+			}
+		}
+	}
+}
+
+/*
+===============
+UI_SetupUnfocus
+
+The mouse left a Setup entry: drop its hover highlight.
+===============
+*/
+static void UI_SetupUnfocus( const char *entry ) {
+	menuDef_t *menu = Menus_FindByName( "setup_menu" );
+	int i;
+
+	for ( i = 0; menu && i < menu->itemCount; i++ ) {
+		itemDef_t *item = menu->items[i];
+
+		if ( item->window.name && !Q_stricmp( item->window.name, entry ) ) {
+			item->window.flags &= ~WINDOW_HASFOCUS;
+		}
+	}
+}
+
+static void UI_AnchorSetupMenu( void ) {
+	menuDef_t *setup = Menus_FindByName( "setup_menu" );
+	int i, j;
+
+	if ( !setup ) {
+		return;
+	}
+
+	for ( j = 0; j < ARRAY_LEN( uiSetupPages ); j++ ) {
+		menuDef_t *page = Menus_FindByName( uiSetupPages[j][0] );
+		const char *select = va( "uiScript setupSelect %s", uiSetupPages[j][1] );
+
+		// already done when the menus load again without a reset
+		if ( page && !( page->onOpen && Q_stristr( page->onOpen, "setupSelect" ) ) ) {
+			page->onOpen = String_Alloc( page->onOpen ? va( "%s ; %s", page->onOpen, select ) : select );
+		}
+
+		for ( i = 0; i < setup->itemCount; i++ ) {
+			itemDef_t *item = setup->items[i];
+			const char *unfocus = va( "uiScript setupUnfocus %s", uiSetupPages[j][1] );
+
+			if ( !item->window.name || Q_stricmp( item->window.name, uiSetupPages[j][1] ) ) {
+				continue;
+			}
+			if ( !( item->mouseExit && Q_stristr( item->mouseExit, "setupUnfocus" ) ) ) {
+				item->mouseExit = String_Alloc( item->mouseExit ? va( "%s ; %s", item->mouseExit, unfocus ) : unfocus );
+			}
+		}
+	}
+}
+
+/*
+===============
 UI_AdjustMenus
 
 Changes to Team Arena's menus, which come from its pak:
@@ -2011,6 +2113,8 @@ Changes to Team Arena's menus, which come from its pak:
 * Trim the controls menus (see uiRemovedBinds).
 * Replace the Graphics rows of the System menus (see "Graphics page"),
   and trim their Other tab (see UI_TrimOtherTab).
+* Keep the open page's entry highlighted in the Setup menu (see "Setup
+  side menu").
 ===============
 */
 static void UI_AdjustMenus( void ) {
@@ -2026,6 +2130,7 @@ static void UI_AdjustMenus( void ) {
 	UI_GfxReplaceRows( "ingame_system" );
 	UI_TrimOtherTab( "system_menu" );
 	UI_TrimOtherTab( "ingame_system" );
+	UI_AnchorSetupMenu();
 
 	if ( menu ) {
 		for ( i = 0; i < menu->itemCount; i++ ) {
@@ -4573,6 +4678,16 @@ static void UI_RunMenuScript(char **args) {
 				trap_Key_ClearStates();
 				trap_Cvar_Set( "cl_paused", "0" );
 				Menus_CloseAll();
+			}
+		} else if (Q_stricmp(command, "setupSelect") == 0) {
+			const char *entry;
+			if (String_Parse(args, &entry)) {
+				UI_SetupSelect(entry);
+			}
+		} else if (Q_stricmp(command, "setupUnfocus") == 0) {
+			const char *entry;
+			if (String_Parse(args, &entry)) {
+				UI_SetupUnfocus(entry);
 			}
 		} else if (Q_stricmp(command, "gfxLoad") == 0) {
 			UI_GfxLoad();
