@@ -924,6 +924,359 @@ qboolean Load_Menu(int handle) {
 
 /*
 ===============
+Trimmed controls
+
+Commands that Team Arena's controls menus no longer offer: looking and
+turning with keys, which the mouse does, scrolling the scoreboard, the
+target and attack chats, and the whole Orders tab of team orders. Their
+entries are hidden and any key bound to them is unbound.
+===============
+*/
+static const char *uiRemovedBinds[] = {
+	"+lookup", "+lookdown", "+mlook", "centerview",
+	"+left", "+right", "+strafe",
+	"scoresUp", "scoresDown",
+	"messagemode3", "messagemode4",
+	"nextTeamMember", "nextOrder", "confirmOrder", "denyOrder",
+	"taskOffense", "taskDefense", "taskPatrol", "taskCamp", "taskFollow",
+	"taskRetrieve", "taskEscort", "taskOwnFlag", "taskSuicide"
+};
+
+static qboolean UI_IsRemovedBind( const char *command ) {
+	int i;
+
+	for ( i = 0; i < ARRAY_LEN( uiRemovedBinds ); i++ ) {
+		if ( !Q_stricmp( command, uiRemovedBinds[i] ) ) {
+			return qtrue;
+		}
+	}
+	return qfalse;
+}
+
+/*
+===============
+UI_DropRemovedBinds
+
+Unbind the keys bound to the commands the controls menus no longer offer,
+whether by default.cfg, an old q3config.cfg or the console.
+===============
+*/
+static void UI_DropRemovedBinds( void ) {
+	char binding[256];
+	int key;
+
+	for ( key = 0; key < MAX_KEYS; key++ ) {
+		trap_Key_GetBindingBuf( key, binding, sizeof( binding ) );
+		if ( binding[0] && UI_IsRemovedBind( binding ) ) {
+			trap_Key_SetBinding( key, "" );
+		}
+	}
+}
+
+static void UI_HideMenuItem( itemDef_t *item ) {
+	// the tab buttons show their entries by name or group, so give the
+	// item names nothing refers to
+	item->window.name = "removed";
+	item->window.group = "removed";
+	item->window.flags &= ~WINDOW_VISIBLE;
+}
+
+static void UI_MoveMenuItem( itemDef_t *item, float dx, float dy ) {
+	item->window.rectClient.x += dx;
+	item->window.rectClient.y += dy;
+	item->window.rect.x += dx;
+	item->window.rect.y += dy;
+	// recompute the text rect at the new place
+	item->textRect.w = 0;
+	item->textRect.h = 0;
+}
+
+/*
+===============
+UI_TrimControlsTab
+
+Hide a tab's removed entries and move the rest up into the rows the tab
+had, so they keep its spacing without gaps. Free Look and Smooth Mouse go
+too: with Mouse Look gone cl_freelook stays on, and m_filter stays off as
+it makes the aim lag a frame behind the mouse (see _UI_Init). An entry
+from another tab can join, placed after the entry bound to "after", with
+that entry's text placement.
+===============
+*/
+static void UI_TrimControlsTab( menuDef_t *menu, const char *tab, itemDef_t *extra, const char *after ) {
+	float rows[MAX_MENUITEMS];
+	itemDef_t *kept[MAX_MENUITEMS];
+	int rowCount = 0, keptCount = 0;
+	int i;
+
+	for ( i = 0; i < menu->itemCount; i++ ) {
+		itemDef_t *item = menu->items[i];
+
+		if ( !item->window.name || Q_stricmp( item->window.name, tab ) ) {
+			continue;
+		}
+
+		rows[rowCount++] = item->window.rectClient.y;
+
+		if ( item->cvar && ( UI_IsRemovedBind( item->cvar ) || !Q_stricmp( item->cvar, "cl_freelook" ) || !Q_stricmp( item->cvar, "m_filter" ) ) ) {
+			UI_HideMenuItem( item );
+			continue;
+		}
+
+		kept[keptCount++] = item;
+		if ( extra && after && item->cvar && !Q_stricmp( item->cvar, after ) ) {
+			extra->textalignx = item->textalignx;
+			extra->textaligny = item->textaligny;
+			extra->textscale = item->textscale;
+			kept[keptCount++] = extra;
+			extra = NULL;
+		}
+	}
+	if ( extra ) {
+		kept[keptCount++] = extra;
+	}
+
+	for ( i = 0; i < keptCount && i < rowCount; i++ ) {
+		kept[i]->window.name = tab;
+		UI_MoveMenuItem( kept[i], 0, rows[i] - kept[i]->window.rectClient.y );
+	}
+}
+
+/*
+===============
+UI_TrimControlsMenu
+
+Trim the tabs of a controls menu, the main one or the in-game one.
+ZoomView, all that is left of the Look tab, moves to Misc after Use Item.
+The Look and Orders tabs and their buttons go, the other buttons close up
+and the row is centered again, and the menu opens on Move.
+===============
+*/
+static const char *uiControlsButtons[] = {
+	"ctr_look", "ctr_move", "ctr_shoot", "ctr_miscellaneous", "ctr_orders", "ctr_chat"
+};
+
+static qboolean UI_IsRemovedControlsTab( int button ) {
+	return !Q_stricmp( uiControlsButtons[button], "ctr_look" ) || !Q_stricmp( uiControlsButtons[button], "ctr_orders" );
+}
+
+static void UI_TrimControlsMenu( const char *name ) {
+	menuDef_t *menu = Menus_FindByName( name );
+	float buttonX[ARRAY_LEN( uiControlsButtons )];
+	qboolean found[ARRAY_LEN( uiControlsButtons )];
+	itemDef_t *zoom = NULL;
+	float pitch, x;
+	int i, b, kept, removed;
+	const char *show;
+
+	if ( !menu ) {
+		return;
+	}
+
+	for ( i = 0; i < menu->itemCount; i++ ) {
+		if ( menu->items[i]->window.name && !Q_stricmp( menu->items[i]->window.name, "ctr_look" ) ) {
+			break;
+		}
+	}
+	if ( i == menu->itemCount ) {
+		// already trimmed when the menus load again without a reset
+		return;
+	}
+
+	for ( i = 0; i < menu->itemCount; i++ ) {
+		itemDef_t *item = menu->items[i];
+
+		if ( item->window.name && !Q_stricmp( item->window.name, "look" ) &&
+			item->cvar && !Q_stricmp( item->cvar, "+zoom" ) ) {
+			zoom = item;
+		}
+	}
+
+	UI_TrimControlsTab( menu, "move", NULL, NULL );
+	UI_TrimControlsTab( menu, "misc", zoom, "+button2" );
+	UI_TrimControlsTab( menu, "chat", NULL, NULL );
+
+	// each tab button is a few items: the button and its frame pieces
+	memset( found, 0, sizeof( found ) );
+	for ( i = 0; i < menu->itemCount; i++ ) {
+		itemDef_t *item = menu->items[i];
+
+		for ( b = 0; b < ARRAY_LEN( uiControlsButtons ); b++ ) {
+			if ( item->window.name && !Q_stricmp( item->window.name, uiControlsButtons[b] ) ) {
+				x = item->window.rectClient.x;
+				buttonX[b] = found[b] ? MIN( buttonX[b], x ) : x;
+				found[b] = qtrue;
+			}
+		}
+	}
+	for ( b = 0; b < ARRAY_LEN( uiControlsButtons ); b++ ) {
+		if ( !found[b] ) {
+			return;
+		}
+	}
+
+	for ( i = 0; i < menu->itemCount; i++ ) {
+		itemDef_t *item = menu->items[i];
+
+		if ( item->window.name && ( !Q_stricmp( item->window.name, "look" ) || !Q_stricmp( item->window.name, "orders" ) ) ) {
+			UI_HideMenuItem( item );
+		}
+	}
+
+	// lay the buttons left out at the old pitch, centered on the old row
+	removed = 0;
+	for ( b = 0; b < ARRAY_LEN( uiControlsButtons ); b++ ) {
+		removed += UI_IsRemovedControlsTab( b );
+	}
+	pitch = buttonX[1] - buttonX[0];
+	kept = 0;
+	for ( b = 0; b < ARRAY_LEN( uiControlsButtons ); b++ ) {
+		float dx = buttonX[0] + removed * pitch / 2 + kept * pitch - buttonX[b];
+		qboolean remove = UI_IsRemovedControlsTab( b );
+
+		for ( i = 0; i < menu->itemCount; i++ ) {
+			itemDef_t *item = menu->items[i];
+
+			if ( !item->window.name || Q_stricmp( item->window.name, uiControlsButtons[b] ) ) {
+				continue;
+			}
+			if ( remove ) {
+				UI_HideMenuItem( item );
+			} else {
+				UI_MoveMenuItem( item, dx, 0 );
+			}
+		}
+		if ( !remove ) {
+			kept++;
+		}
+	}
+
+	// open on Move instead of Look
+	if ( menu->onOpen && ( show = Q_stristr( menu->onOpen, "show look" ) ) != NULL ) {
+		char script[1024];
+
+		Q_strncpyz( script, menu->onOpen, MIN( show - menu->onOpen + 1, sizeof( script ) ) );
+		Q_strcat( script, sizeof( script ), "show move" );
+		Q_strcat( script, sizeof( script ), show + strlen( "show look" ) );
+		menu->onOpen = String_Alloc( script );
+	}
+}
+
+/*
+===============
+Sensitivity list
+
+The controls menus' Sensitivity slider ran from 1 to 30 with no steps, so
+a value was hard to set or read. It becomes a list from 1 to 10 in steps
+of 0.5. A value set elsewhere gets its own entry so the menu keeps it.
+Both controls menus share the list.
+===============
+*/
+#define SENSITIVITY_MIN		1.0f
+#define SENSITIVITY_MAX		10.0f
+#define SENSITIVITY_STEP	0.5f
+
+static multiDef_t uiSensitivityList;
+static char uiSensitivityLabels[MAX_MULTI_CVARS][16];
+
+static char uiSensitivityCustom[MAX_CVAR_VALUE_STRING];
+
+static void UI_AddSensitivity( float value, const char *cvarString ) {
+	multiDef_t *list = &uiSensitivityList;
+	char *label = uiSensitivityLabels[list->count];
+	int hundredths = (int)( fabs( value ) * 100.0f + 0.5f );
+
+	// "1", "1.5", "3.25": with whole numbers, as the qvm's printf gets
+	// the decimals of %f wrong
+	if ( hundredths % 100 == 0 ) {
+		Com_sprintf( label, sizeof( uiSensitivityLabels[0] ), "%s%d", value < 0 ? "-" : "", hundredths / 100 );
+	} else if ( hundredths % 10 == 0 ) {
+		Com_sprintf( label, sizeof( uiSensitivityLabels[0] ), "%s%d.%d", value < 0 ? "-" : "", hundredths / 100, ( hundredths % 100 ) / 10 );
+	} else {
+		Com_sprintf( label, sizeof( uiSensitivityLabels[0] ), "%s%d.%02d", value < 0 ? "-" : "", hundredths / 100, hundredths % 100 );
+	}
+
+	list->cvarList[list->count] = label;
+	list->cvarStr[list->count] = cvarString ? cvarString : label;
+	list->cvarValue[list->count] = value;
+	list->count++;
+}
+
+/*
+===============
+UI_UpdateSensitivityList
+
+Rebuild the list around the current sensitivity, when the menus load and
+whenever a controls menu opens.
+
+The list matches and sets the cvar by its text, as for a non-whole value
+the menu code would set it with %f, which the qvm's printf gets wrong
+(3.5 came out as 4). So a value in the list is written as its label,
+"3.5" rather than "3.500000", and a value set elsewhere keeps its text.
+===============
+*/
+static void UI_UpdateSensitivityList( void ) {
+	float current = trap_Cvar_VariableValue( "sensitivity" );
+	qboolean listed = qfalse;
+	float value;
+	int i;
+
+	trap_Cvar_VariableStringBuffer( "sensitivity", uiSensitivityCustom, sizeof( uiSensitivityCustom ) );
+
+	memset( &uiSensitivityList, 0, sizeof( uiSensitivityList ) );
+	uiSensitivityList.strDef = qtrue;
+
+	for ( value = SENSITIVITY_MIN; value <= SENSITIVITY_MAX; value += SENSITIVITY_STEP ) {
+		if ( !listed && current <= value ) {
+			if ( current != value ) {
+				UI_AddSensitivity( current, uiSensitivityCustom );
+			}
+			listed = qtrue;
+		}
+		UI_AddSensitivity( value, NULL );
+	}
+	if ( !listed ) {
+		UI_AddSensitivity( current, uiSensitivityCustom );
+	}
+
+	for ( i = 0; i < uiSensitivityList.count; i++ ) {
+		if ( uiSensitivityList.cvarValue[i] == current &&
+			Q_stricmp( uiSensitivityList.cvarStr[i], uiSensitivityCustom ) ) {
+			trap_Cvar_Set( "sensitivity", uiSensitivityList.cvarStr[i] );
+		}
+	}
+}
+
+/*
+===============
+UI_UseSensitivityList
+
+Make the Sensitivity slider a list. Its hint, which said to drag the
+slider, now says to select it to step through the values.
+===============
+*/
+static void UI_UseSensitivityList( const char *name ) {
+	menuDef_t *menu = Menus_FindByName( name );
+	int i;
+
+	if ( !menu ) {
+		return;
+	}
+
+	for ( i = 0; i < menu->itemCount; i++ ) {
+		itemDef_t *item = menu->items[i];
+
+		if ( item->type == ITEM_TYPE_SLIDER && item->cvar && !Q_stricmp( item->cvar, "sensitivity" ) ) {
+			item->type = ITEM_TYPE_MULTI;
+			item->typeData = &uiSensitivityList;
+		} else if ( item->window.name && !Q_stricmp( item->window.name, "slider_message" ) ) {
+			item->text = "Select the Item to Step Through the Values";
+		}
+	}
+}
+
+/*
+===============
 UI_AdjustMenus
 
 Changes to Team Arena's menus, which come from its pak:
@@ -934,11 +1287,18 @@ Changes to Team Arena's menus, which come from its pak:
   so it gets a name of its own.
 * Quit straight away instead of showing the credits first: confirming Quit
   opens the "quitCredit" menu, which quits when it's clicked or closed.
+* Trim the controls menus (see uiRemovedBinds).
 ===============
 */
 static void UI_AdjustMenus( void ) {
 	menuDef_t *menu = Menus_FindByName( "main" );
 	int i;
+
+	UI_TrimControlsMenu( "control_menu" );
+	UI_TrimControlsMenu( "ingame_controls" );
+	UI_UpdateSensitivityList();
+	UI_UseSensitivityList( "control_menu" );
+	UI_UseSensitivityList( "ingame_controls" );
 
 	if ( menu ) {
 		for ( i = 0; i < menu->itemCount; i++ ) {
@@ -3309,6 +3669,8 @@ static void UI_RunMenuScript(char **args) {
 		} else if (Q_stricmp(command, "saveControls") == 0) {
 			Controls_SetConfig(qtrue);
 		} else if (Q_stricmp(command, "loadControls") == 0) {
+			UI_DropRemovedBinds();
+			UI_UpdateSensitivityList();
 			Controls_GetConfig();
 		} else if (Q_stricmp(command, "clearError") == 0) {
 			trap_Cvar_Set("com_errorMessage", "");
@@ -5220,6 +5582,17 @@ void _UI_Init( qboolean inGameLoad ) {
 #endif
 	
 	Menus_CloseAll();
+
+	// the controls menus no longer offer these; default.cfg binds some
+	UI_DropRemovedBinds();
+
+	// Free Look and Mouse Look are gone from the controls, so the mouse
+	// always looks up and down
+	trap_Cvar_Set( "cl_freelook", "1" );
+
+	// Smooth Mouse is gone too: it averages two frames of mouse movement,
+	// so the aim lags a frame behind the mouse
+	trap_Cvar_Set( "m_filter", "0" );
 
 	trap_LAN_LoadCachedServers();
 	UI_LoadBestScores(uiInfo.mapList[ui_currentMap.integer].mapLoadName, uiInfo.gameTypes[ui_gameType.integer].gtEnum);
