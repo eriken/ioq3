@@ -8,6 +8,14 @@ import SwiftUI
 struct LauncherApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
 
+    init() {
+        // The window isn't restorable (see WindowConfigurator), so the state
+        // macOS saves says there were no windows. Restoring that, as it does
+        // when it reopens apps after a restart, would leave the launcher
+        // running without a window; ignore it and always open a new one.
+        UserDefaults.standard.register(defaults: ["ApplePersistenceIgnoreState": true])
+    }
+
     var body: some Scene {
         WindowGroup {
             LauncherView(launcher: Launcher.shared)
