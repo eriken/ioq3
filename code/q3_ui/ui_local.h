@@ -344,6 +344,12 @@ extern void UI_SetupMenu(void);
 // ui_team.c
 //
 extern void UI_TeamMainMenu( void );
+
+//
+// ui_arenas.c
+//
+extern int UI_ArenaCount( void );
+extern void UI_ArenaMenu( void );
 extern void TeamMain_Cache( void );
 
 //

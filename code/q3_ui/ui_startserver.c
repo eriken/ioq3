@@ -633,6 +633,9 @@ SERVER OPTIONS MENU *****
 #define ID_GO					23
 #define ID_BACK					24
 #define ID_SKILL				25
+#define ID_STARTARENA			26
+
+#define MAX_START_ARENAS		16
 
 #define PLAYER_SLOTS			12
 
@@ -666,6 +669,10 @@ typedef struct {
 	qboolean			multiplayer;
 	int					gametype;
 	qboolean			rocketarena;
+	menulist_s			startArena;
+	const char			*startArenaNames[MAX_START_ARENAS + 1];
+	char				startArenaBuf[MAX_START_ARENAS][32];
+	char				arenaPic[64];
 	char				mapnamebuffer[32];
 	char				playerNameBuffers[PLAYER_SLOTS][16];
 
@@ -810,6 +817,7 @@ static void ServerOptions_Start( void ) {
 	trap_Cvar_Set("sv_hostname", s_serveroptions.hostname.field.buffer );
 	
 	trap_Cvar_SetValue( "sv_punkbuster", s_serveroptions.punkbuster.curvalue );
+	trap_Cvar_SetValue( "g_arenaStart", s_serveroptions.rocketarena ? s_serveroptions.startArena.curvalue + 1 : 0 );
 
 	// the wait commands will allow the dedicated to take effect
 	info = UI_GetArenaInfoByNumber( s_startserver.maplist[ s_startserver.currentmap ]);
@@ -970,6 +978,23 @@ static void ServerOptions_SaveSkill() {
 ServerOptions_Event
 =================
 */
+/*
+=================
+ServerOptions_SetArenaPic
+
+Rocket Arena: show the picture of the arena picked under "Start In".
+=================
+*/
+static void ServerOptions_SetArenaPic( void ) {
+	const char	*info;
+
+	info = UI_GetArenaInfoByNumber( s_startserver.maplist[ s_startserver.currentmap ]);
+	Com_sprintf( s_serveroptions.arenaPic, sizeof( s_serveroptions.arenaPic ), "arenashots/%s_%i",
+		Info_ValueForKey( info, "map" ), s_serveroptions.startArena.curvalue + 1 );
+	s_serveroptions.mappic.generic.name = s_serveroptions.arenaPic;
+	s_serveroptions.mappic.shader = 0;
+}
+
 static void ServerOptions_Event( void* ptr, int event ) {
 	switch( ((menucommon_s*)ptr)->id ) {
 	
@@ -986,6 +1011,10 @@ static void ServerOptions_Event( void* ptr, int event ) {
 	case ID_MAXCLIENTS:
 	case ID_DEDICATED:
 		ServerOptions_SetPlayerItems();
+		break;
+
+	case ID_STARTARENA:
+		ServerOptions_SetArenaPic();
 		break;
 	case ID_GO:
 		if( event != QM_ACTIVATED ) {
@@ -1217,6 +1246,9 @@ static void ServerOptions_SetMenuItems( void ) {
 	Q_strupr( mapname );
 	Com_sprintf( picname, 64, "levelshots/%s", mapname );
 	s_serveroptions.mappic.generic.name = picname;
+	if( s_serveroptions.rocketarena ) {
+		ServerOptions_SetArenaPic();
+	}
 
 	// set the map name
 	strcpy( s_serveroptions.mapnamebuffer, s_startserver.mapname.string );
@@ -1331,7 +1363,36 @@ static void ServerOptions_MenuInit( qboolean multiplayer ) {
 	s_serveroptions.picframe.focuspic			= GAMESERVER_SELECT;
 
 	y = 272;
-	if( s_serveroptions.gametype != GT_CTF ) {
+	if( s_serveroptions.rocketarena ) {
+		const char	*info;
+		int			i, count;
+
+		// which of the map's arenas to start in; arena pictures are square
+		info = UI_GetArenaInfoByNumber( s_startserver.maplist[ s_startserver.currentmap ]);
+		count = Com_Clamp( 1, MAX_START_ARENAS, atoi( Info_ValueForKey( info, "arenas" ) ) );
+		for( i = 0; i < count; i++ ) {
+			Q_strncpyz( s_serveroptions.startArenaBuf[i], Info_ValueForKey( info, va( "arena%i", i + 1 ) ),
+				sizeof( s_serveroptions.startArenaBuf[i] ) );
+			if( !s_serveroptions.startArenaBuf[i][0] ) {
+				Com_sprintf( s_serveroptions.startArenaBuf[i], sizeof( s_serveroptions.startArenaBuf[i] ), "Arena %i", i + 1 );
+			}
+			s_serveroptions.startArenaNames[i] = s_serveroptions.startArenaBuf[i];
+		}
+		s_serveroptions.startArenaNames[count] = NULL;
+
+		s_serveroptions.startArena.generic.type		= MTYPE_SPINCONTROL;
+		s_serveroptions.startArena.generic.name		= "Start In:";
+		s_serveroptions.startArena.generic.flags	= QMF_PULSEIFFOCUS|QMF_SMALLFONT;
+		s_serveroptions.startArena.generic.callback	= ServerOptions_Event;
+		s_serveroptions.startArena.generic.id		= ID_STARTARENA;
+		s_serveroptions.startArena.generic.x		= OPTIONS_X;
+		s_serveroptions.startArena.generic.y		= y;
+		s_serveroptions.startArena.itemnames		= s_serveroptions.startArenaNames;
+
+		s_serveroptions.mappic.generic.x			= 352 + 20;
+		s_serveroptions.mappic.width				= 120;
+	}
+	else if( s_serveroptions.gametype != GT_CTF ) {
 		s_serveroptions.fraglimit.generic.type       = MTYPE_FIELD;
 		s_serveroptions.fraglimit.generic.name       = "Frag Limit:";
 		s_serveroptions.fraglimit.generic.flags      = QMF_NUMBERSONLY|QMF_PULSEIFFOCUS|QMF_SMALLFONT;
@@ -1514,7 +1575,8 @@ static void ServerOptions_MenuInit( qboolean multiplayer ) {
 	}
 
 	if( s_serveroptions.rocketarena ) {
-		// rounds have no frag limit
+		// rounds have no frag limit; pick the arena instead
+		Menu_AddItem( &s_serveroptions.menu, &s_serveroptions.startArena );
 	}
 	else if( s_serveroptions.gametype != GT_CTF ) {
 		Menu_AddItem( &s_serveroptions.menu, &s_serveroptions.fraglimit );

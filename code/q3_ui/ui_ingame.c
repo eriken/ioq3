@@ -46,6 +46,7 @@ INGAME MENU
 #define ID_QUIT					17
 #define ID_RESUME				18
 #define ID_TEAMORDERS			19
+#define ID_ARENA				20
 
 
 typedef struct {
@@ -109,6 +110,10 @@ void InGame_Event( void *ptr, int notification ) {
 	switch( ((menucommon_s*)ptr)->id ) {
 	case ID_TEAM:
 		UI_TeamMainMenu();
+		break;
+
+	case ID_ARENA:
+		UI_ArenaMenu();
 		break;
 
 	case ID_SETUP:
@@ -187,6 +192,11 @@ void InGame_MenuInit( void ) {
 	s_ingame.team.string				= "START";
 	s_ingame.team.color					= color_red;
 	s_ingame.team.style					= UI_CENTER|UI_SMALLFONT;
+	if( UI_ArenaCount() > 0 ) {
+		// Rocket Arena: pick an arena instead of a team
+		s_ingame.team.generic.id		= ID_ARENA;
+		s_ingame.team.string			= "ARENA";
+	}
 
 	y += INGAME_MENU_VERTICAL_SPACING;
 	s_ingame.addbots.generic.type		= MTYPE_PTEXT;
@@ -295,6 +305,10 @@ void InGame_MenuInit( void ) {
 	s_ingame.leave.string				= "LEAVE ARENA";
 	s_ingame.leave.color				= color_red;
 	s_ingame.leave.style				= UI_CENTER|UI_SMALLFONT;
+	if( UI_ArenaCount() > 0 ) {
+		// "arena" means something else on Rocket Arena maps
+		s_ingame.leave.string			= "LEAVE GAME";
+	}
 
 	y += INGAME_MENU_VERTICAL_SPACING;
 	s_ingame.quit.generic.type			= MTYPE_PTEXT;

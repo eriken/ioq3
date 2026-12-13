@@ -208,7 +208,7 @@ Spawn point for a client in an arena, or NULL to let the normal code choose
 gentity_t *RA3_SelectSpawnPoint( gentity_t *ent, vec3_t origin, vec3_t angles ) {
 	gentity_t	*spot, *best;
 	gentity_t	*opponent;
-	int			a, i, count;
+	int			a, i;
 	float		dist, bestDist;
 	vec3_t		delta;
 
@@ -242,13 +242,11 @@ gentity_t *RA3_SelectSpawnPoint( gentity_t *ent, vec3_t origin, vec3_t angles ) 
 	// furthest spawn from the opponent, else a random one
 	best = NULL;
 	bestDist = -1;
-	count = 0;
 	spot = NULL;
 	while ( ( spot = G_Find( spot, FOFS( classname ), "info_player_deathmatch" ) ) != NULL ) {
 		if ( spot->arena != a ) {
 			continue;
 		}
-		count++;
 		if ( opponent ) {
 			VectorSubtract( spot->s.origin, opponent->r.currentOrigin, delta );
 			dist = VectorLength( delta );
@@ -444,7 +442,8 @@ static int BotArena( void ) {
 ================
 RA3_ClientBegin
 
-Everyone starts in an arena: bots go where a human is, humans to arena 1.
+Everyone starts in an arena: bots go where a human is, humans to the arena
+Skirmish picked (g_arenaStart), else arena 1.
 Called from ClientBegin before the client spawns.
 ================
 */
@@ -452,7 +451,15 @@ void RA3_ClientBegin( gentity_t *ent ) {
 	if ( !RA3_Active() ) {
 		return;
 	}
-	ent->client->pers.arena = ( ent->r.svFlags & SVF_BOT ) ? BotArena() : 1;
+	if ( ent->r.svFlags & SVF_BOT ) {
+		ent->client->pers.arena = BotArena();
+	} else {
+		// Skirmish's "Start in" choice
+		ent->client->pers.arena = trap_Cvar_VariableIntegerValue( "g_arenaStart" );
+		if ( ent->client->pers.arena < 1 || ent->client->pers.arena > numArenas ) {
+			ent->client->pers.arena = 1;
+		}
+	}
 	ent->client->pers.arenaQueueTime = level.time;
 	ent->client->sess.sessionTeam = TEAM_SPECTATOR;
 	ent->client->sess.spectatorState = SPECTATOR_FREE;
@@ -466,8 +473,7 @@ void RA3_ClientBegun( gentity_t *ent ) {
 		return;
 	}
 	trap_SendServerCommand( ent - g_entities, va( "cp \"%s\n\n" S_COLOR_WHITE
-		"\\arena in the console to change\n\"", arenas[a].name ) );
-	PrintArenas( ent );
+		"Esc > Arena to change\n\"", arenas[a].name ) );
 }
 
 static void MoveToArena( gentity_t *ent, int a );
@@ -717,6 +723,24 @@ static void RunArena( int a ) {
 	}
 }
 
+// Arena names and player counts for the arena menu, sent when they change.
+static void UpdateArenaInfo( void ) {
+	static char	last[MAX_STRING_CHARS];
+	char		info[MAX_STRING_CHARS];
+	int			a;
+
+	info[0] = 0;
+	Info_SetValueForKey( info, "n", va( "%i", numArenas ) );
+	for ( a = 1; a <= numArenas; a++ ) {
+		Info_SetValueForKey( info, va( "a%i", a ), arenas[a].name );
+		Info_SetValueForKey( info, va( "p%i", a ), va( "%i", ArenaPlayerCount( a ) ) );
+	}
+	if ( strcmp( info, last ) ) {
+		Q_strncpyz( last, info, sizeof( last ) );
+		trap_SetConfigstring( CS_ARENAS, info );
+	}
+}
+
 void RA3_RunFrame( void ) {
 	int a;
 
@@ -726,4 +750,5 @@ void RA3_RunFrame( void ) {
 	for ( a = 1; a <= numArenas; a++ ) {
 		RunArena( a );
 	}
+	UpdateArenaInfo();
 }

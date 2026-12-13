@@ -859,6 +859,10 @@ void ClientUserinfoChanged( int clientNum ) {
 			client->pers.netname, client->sess.sessionTeam, model, headModel, redTeam, blueTeam, c1, c2, 
 			client->pers.maxHealth, client->sess.wins, client->sess.losses, teamTask, teamLeader);
 	}
+	if ( RA3_Active() ) {
+		// which arena the player is in, for the arena menu
+		s = va( "%s\\ar\\%i", s, client->pers.arena );
+	}
 
 	trap_SetConfigstring( CS_PLAYERS+clientNum, s );
 

@@ -50,11 +50,22 @@ def shaders(text):
     return out
 
 
-def map_title(bsp):
+def map_info(bsp):
+    """(title, [arena names]) from a map's entities."""
     eo, el = struct.unpack_from('<ii', bsp, 8)
-    world = re.search(r'\{([^{}]*)\}', bsp[eo:eo + el].decode('latin1'))
-    keys = dict(re.findall(r'"([^"]*)"\s+"([^"]*)"', world.group(1) if world else ''))
-    return keys.get('message', '').replace('"', "'").strip()
+    ents = [dict(re.findall(r'"([^"]*)"\s+"([^"]*)"', e))
+            for e in re.findall(r'\{([^{}]*)\}', bsp[eo:eo + el].decode('latin1'))]
+    clean = lambda s: re.sub(r'[\\";]', '', s).strip()
+    world = ents[0] if ents else {}
+    count = int(world.get('arena', '0') or 0)
+    names = [f'Arena {i}' for i in range(1, count + 1)]
+    # each arena's spectator camera carries its name, as the game reads it
+    for e in ents:
+        if e.get('classname') == 'info_player_intermission' and e.get('message'):
+            a = int(e.get('arena', '0') or 0)
+            if 1 <= a <= count:
+                names[a - 1] = clean(e['message'])[:31]
+    return clean(world.get('message', '')), names
 
 
 def build_aas(bspc, bsps, jobs):
@@ -163,17 +174,22 @@ def main():
                     add(name, data)
                     if low.startswith('maps/') and low.endswith('.bsp'):
                         m = os.path.basename(name)[:-4]
-                        arenas.append((m, map_title(data) or m))
+                        title, names = map_info(data)
+                        arenas.append((m, title or m, names))
 
         for m, data in sorted(aas.items()):
             add(f'maps/{m}.aas', data)
-        missing = sorted({m for m, _ in arenas} - set(aas))
+        missing = sorted({a[0] for a in arenas} - set(aas))
         if missing:
             print(f'note: no bot navigation for {", ".join(missing)}; bots stand still there'
                   + ('' if args.bspc else ' (run with --bspc to build it)'))
 
-        arena_file = ''.join(f'{{\nmap "{m}"\nlongname "{t}"\ntype "ra3"\n}}\n\n'
-                             for m, t in sorted(arenas, key=lambda a: a[0]))
+        # "arenas" and "arena<n>" name the arenas for Skirmish's "Start In"
+        arena_file = ''
+        for m, t, names in sorted(arenas):
+            arena_file += f'{{\nmap "{m}"\nlongname "{t}"\ntype "ra3"\narenas "{len(names)}"\n'
+            arena_file += ''.join(f'arena{i} "{n}"\n' for i, n in enumerate(names, 1))
+            arena_file += '}\n\n'
         add('scripts/rocketarena.arena', arena_file.encode('latin1'))
 
     os.replace(tmp_path, out_path)
