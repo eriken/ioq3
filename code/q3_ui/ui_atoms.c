@@ -1034,6 +1034,14 @@ qboolean UI_ConsoleCommand( int realTime ) {
 		return qtrue;
 	}
 
+	if ( Q_stricmp (cmd, "arenamenu") == 0 ) {
+		// Rocket Arena's arena menu, for binding to a key
+		if ( UI_ArenaCount() > 0 ) {
+			UI_ArenaMenu();
+		}
+		return qtrue;
+	}
+
 	if ( Q_stricmp (cmd, "iamacheater") == 0 ) {
 		UI_SPUnlock_f();
 		return qtrue;

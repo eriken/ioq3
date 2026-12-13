@@ -35,7 +35,9 @@ picking one sends "arena <n>".
 
 #define ARENAS_FRAME		"menu/art/addbotframe"
 #define MAX_ARENA_ROWS		16
-#define ARENAS_PIC_SIZE		144
+#define ARENAS_PIC_SIZE		120
+#define ARENAS_PIC_Y		110
+#define ARENAS_ROWS_Y		240		// below the picture, inside the oval frame
 
 typedef struct {
 	menuframework_s	menu;
@@ -82,7 +84,8 @@ static void Arenas_Draw( void ) {
 	// picture of the arena under the cursor
 	cursor = s_arenas.menu.cursor;
 	if ( cursor >= 0 && cursor < s_arenas.numArenas && s_arenas.pics[cursor] ) {
-		UI_DrawHandlePic( 390, 132, ARENAS_PIC_SIZE, ARENAS_PIC_SIZE, s_arenas.pics[cursor] );
+		UI_DrawHandlePic( 320 - ARENAS_PIC_SIZE / 2, ARENAS_PIC_Y, ARENAS_PIC_SIZE, ARENAS_PIC_SIZE,
+			s_arenas.pics[cursor] );
 	}
 }
 
@@ -113,25 +116,25 @@ void UI_ArenaMenu( void ) {
 
 	trap_GetConfigString( CS_ARENAS, info, sizeof( info ) );
 	s_arenas.numArenas = Com_Clamp( 0, MAX_ARENA_ROWS, atoi( Info_ValueForKey( info, "n" ) ) );
-	spacing = s_arenas.numArenas > 7 ? 196 / s_arenas.numArenas : 28;
+	spacing = s_arenas.numArenas > 5 ? 120 / s_arenas.numArenas : 24;
 
 	for ( i = 0; i < s_arenas.numArenas; i++ ) {
 		int		players = atoi( Info_ValueForKey( info, va( "p%i", i + 1 ) ) );
 		menutext_s	*row = &s_arenas.rows[i];
 
-		Com_sprintf( s_arenas.labels[i], sizeof( s_arenas.labels[i] ), "%s  %i",
+		Com_sprintf( s_arenas.labels[i], sizeof( s_arenas.labels[i] ), "%s (%i)",
 			Info_ValueForKey( info, va( "a%i", i + 1 ) ), players );
 		s_arenas.pics[i] = trap_R_RegisterShaderNoMip( va( "arenashots/%s_%i", mapname, i + 1 ) );
 
 		row->generic.type		= MTYPE_PTEXT;
-		row->generic.flags		= QMF_LEFT_JUSTIFY|QMF_PULSEIFFOCUS;
-		row->generic.x			= 112;
-		row->generic.y			= 132 + i * spacing;
+		row->generic.flags		= QMF_CENTER_JUSTIFY|QMF_PULSEIFFOCUS;
+		row->generic.x			= 320;
+		row->generic.y			= ARENAS_ROWS_Y + i * spacing;
 		row->generic.id			= i + 1;
 		row->generic.callback	= Arenas_Event;
 		row->string				= s_arenas.labels[i];
 		row->color				= ( i + 1 == current ) ? color_white : color_red;
-		row->style				= UI_LEFT|UI_SMALLFONT;
+		row->style				= UI_CENTER|UI_SMALLFONT;
 		Menu_AddItem( &s_arenas.menu, row );
 	}
 
