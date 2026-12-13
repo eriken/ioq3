@@ -93,10 +93,16 @@ static const char *gametype_items[] = {
 	"Team Deathmatch",
 	"Tournament",
 	"Capture the Flag",
+	"Rocket Arena",
 	NULL
 };
 
-static int gametype_remap[] = {GT_FFA, GT_TEAM, GT_TOURNAMENT, GT_CTF};
+// Rocket Arena runs as free for all on an RA3 map: the game code switches
+// to arena rules on its own when the map has arenas.
+#define GTI_ROCKETARENA		4
+#define GTBIT_ROCKETARENA	( 1 << GT_MAX_GAME_TYPE )
+
+static int gametype_remap[] = {GT_FFA, GT_TEAM, GT_TOURNAMENT, GT_CTF, GT_FFA};
 static int gametype_remap2[] = {0, 2, 0, 1, 3};
 
 // use ui_servers2.c definition
@@ -145,6 +151,11 @@ static int GametypeBits( char *string ) {
 
 		if( Q_stricmp( token, "ctf" ) == 0 ) {
 			bits |= 1 << GT_CTF;
+			continue;
+		}
+
+		if( Q_stricmp( token, "ra3" ) == 0 ) {
+			bits |= GTBIT_ROCKETARENA;
 			continue;
 		}
 	}
@@ -259,7 +270,10 @@ static void StartServer_GametypeEvent( void* ptr, int event ) {
 	count = UI_GetNumArenas();
 	s_startserver.nummaps = 0;
 	matchbits = 1 << gametype_remap[s_startserver.gametype.curvalue];
-	if( gametype_remap[s_startserver.gametype.curvalue] == GT_FFA ) {
+	if( s_startserver.gametype.curvalue == GTI_ROCKETARENA ) {
+		matchbits = GTBIT_ROCKETARENA;
+	}
+	else if( gametype_remap[s_startserver.gametype.curvalue] == GT_FFA ) {
 		matchbits |= ( 1 << GT_SINGLE_PLAYER );
 	}
 	for( i = 0; i < count; i++ ) {
@@ -651,6 +665,7 @@ typedef struct {
 
 	qboolean			multiplayer;
 	int					gametype;
+	qboolean			rocketarena;
 	char				mapnamebuffer[32];
 	char				playerNameBuffers[PLAYER_SLOTS][16];
 
@@ -755,7 +770,12 @@ static void ServerOptions_Start( void ) {
 		maxclients++;
 	}
 
-	switch( s_serveroptions.gametype ) {
+	switch( s_serveroptions.rocketarena ? -1 : s_serveroptions.gametype ) {
+	case -1:
+		fraglimit = 0;
+		trap_Cvar_SetValue( "ui_ra3_timelimit", timelimit );
+		break;
+
 	case GT_FFA:
 	default:
 		trap_Cvar_SetValue( "ui_ffa_fraglimit", fraglimit );
@@ -1050,7 +1070,8 @@ static void ServerOptions_LevelshotDraw( void *self ) {
 	UI_DrawString( x, y, s_serveroptions.mapnamebuffer, UI_CENTER|UI_SMALLFONT, color_orange );
 
 	y += SMALLCHAR_HEIGHT;
-	UI_DrawString( x, y, gametype_items[gametype_remap2[s_serveroptions.gametype]], UI_CENTER|UI_SMALLFONT, color_orange );
+	UI_DrawString( x, y, gametype_items[s_serveroptions.rocketarena ? GTI_ROCKETARENA :
+		gametype_remap2[s_serveroptions.gametype]], UI_CENTER|UI_SMALLFONT, color_orange );
 }
 
 
@@ -1158,7 +1179,11 @@ static void ServerOptions_SetMenuItems( void ) {
 	char		mapname[MAX_NAMELENGTH];
 	const char	*info;
 
-	switch( s_serveroptions.gametype ) {
+	switch( s_serveroptions.rocketarena ? -1 : s_serveroptions.gametype ) {
+	case -1:
+		Com_sprintf( s_serveroptions.timelimit.field.buffer, 4, "%i", (int)Com_Clamp( 0, 999, trap_Cvar_VariableValue( "ui_ra3_timelimit" ) ) );
+		break;
+
 	case GT_FFA:
 	default:
 		Com_sprintf( s_serveroptions.fraglimit.field.buffer, 4, "%i", (int)Com_Clamp( 0, 999, trap_Cvar_VariableValue( "ui_ffa_fraglimit" ) ) );
@@ -1269,6 +1294,7 @@ static void ServerOptions_MenuInit( qboolean multiplayer ) {
 	s_serveroptions.multiplayer = multiplayer;
 	s_serveroptions.gametype = (int) Com_Clamp(0, ARRAY_LEN(gametype_remap2) - 1,
 						trap_Cvar_VariableValue("g_gametype"));
+	s_serveroptions.rocketarena = ( s_startserver.gametype.curvalue == GTI_ROCKETARENA );
 	s_serveroptions.punkbuster.curvalue = Com_Clamp( 0, 1, trap_Cvar_VariableValue( "sv_punkbuster" ) );
 	skill = (int)trap_Cvar_VariableValue("g_spSkill");
 	if (skill < 1 || skill > 5) {
@@ -1487,7 +1513,10 @@ static void ServerOptions_MenuInit( qboolean multiplayer ) {
 		}
 	}
 
-	if( s_serveroptions.gametype != GT_CTF ) {
+	if( s_serveroptions.rocketarena ) {
+		// rounds have no frag limit
+	}
+	else if( s_serveroptions.gametype != GT_CTF ) {
 		Menu_AddItem( &s_serveroptions.menu, &s_serveroptions.fraglimit );
 	}
 	else {

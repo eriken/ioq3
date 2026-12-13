@@ -80,6 +80,11 @@ void TossClientItems( gentity_t *self ) {
 	int			i;
 	gentity_t	*drop;
 
+	// arenas hand everyone the same loadout; nothing to drop
+	if ( RA3_Active() ) {
+		return;
+	}
+
 	// drop the weapon if not a gauntlet or machinegun
 	weapon = self->s.weapon;
 
@@ -811,6 +816,10 @@ void G_Damage( gentity_t *targ, gentity_t *inflictor, gentity_t *attacker,
 #endif
 
 	if (!targ->takedamage) {
+		return;
+	}
+
+	if ( RA3_BlockDamage( targ, attacker ) ) {
 		return;
 	}
 

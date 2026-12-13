@@ -1018,6 +1018,8 @@ void ClientBegin( int clientNum ) {
 	memset( &client->ps, 0, sizeof( client->ps ) );
 	client->ps.eFlags = flags;
 
+	RA3_ClientBegin( ent );
+
 	// locate ent at a spawn point
 	ClientSpawn( ent );
 
@@ -1030,6 +1032,8 @@ void ClientBegin( int clientNum ) {
 
 	// count current clients and rank for scoreboard
 	CalculateRanks();
+
+	RA3_ClientBegun( ent );
 }
 
 /*
@@ -1066,7 +1070,9 @@ void ClientSpawn(gentity_t *ent) {
 	// find a spawn point
 	// do it before setting health back up, so farthest
 	// ranging doesn't count this client
-	if ( client->sess.sessionTeam == TEAM_SPECTATOR ) {
+	if ( ( spawnPoint = RA3_SelectSpawnPoint( ent, spawn_origin, spawn_angles ) ) != NULL ) {
+		// arena spawn or arena camera
+	} else if ( client->sess.sessionTeam == TEAM_SPECTATOR ) {
 		spawnPoint = SelectSpectatorSpawnPoint ( 
 						spawn_origin, spawn_angles);
 	} else if (g_gametype.integer >= GT_CTF ) {
@@ -1177,6 +1183,7 @@ void ClientSpawn(gentity_t *ent) {
 
 	// health will count down towards max_health
 	ent->health = client->ps.stats[STAT_HEALTH] = client->ps.stats[STAT_MAX_HEALTH] + 25;
+	RA3_Loadout( ent );
 
 	G_SetOrigin( ent, spawn_origin );
 	VectorCopy( spawn_origin, client->ps.origin );

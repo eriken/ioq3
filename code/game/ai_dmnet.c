@@ -1049,6 +1049,25 @@ int BotLongTermGoal(bot_state_t *bs, int tfl, int retreat, bot_goal_t *goal) {
 
 	//FIXME: also have air long term goals?
 	//
+	//RA3: arenas have no items; go after the opponent
+	{
+		int opponent = RA3_BotOpponent(bs->client);
+
+		if (opponent >= 0) {
+			gentity_t *opp = &g_entities[opponent];
+
+			areanum = BotPointAreaNum(opp->r.currentOrigin);
+			if (areanum && trap_AAS_AreaReachability(areanum)) {
+				memset(goal, 0, sizeof(bot_goal_t));
+				goal->entitynum = opponent;
+				goal->areanum = areanum;
+				VectorCopy(opp->r.currentOrigin, goal->origin);
+				VectorSet(goal->mins, -8, -8, -8);
+				VectorSet(goal->maxs, 8, 8, 8);
+				return qtrue;
+			}
+		}
+	}
 	//if the bot is leading someone and not retreating
 	if (bs->lead_time > 0 && !retreat) {
 		if (bs->lead_time < FloatTime()) {

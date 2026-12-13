@@ -174,6 +174,8 @@ struct gentity_s {
 	float		random;
 
 	gitem_t		*item;			// for bonus items
+
+	int			arena;			// RA3 arena number from the map, 0 if none
 };
 
 
@@ -246,6 +248,8 @@ typedef struct {
 	int			voteCount;			// to prevent people from constantly calling votes
 	int			teamVoteCount;		// to prevent people from constantly calling votes
 	qboolean	teamInfo;			// send team overlay updates?
+	int			arena;				// RA3 arena the client is in, 0 = lobby
+	int			arenaQueueTime;		// when it joined the arena's queue
 } clientPersistant_t;
 
 
@@ -574,6 +578,23 @@ void player_die (gentity_t *self, gentity_t *inflictor, gentity_t *attacker, int
 void AddScore( gentity_t *ent, vec3_t origin, int score );
 void CalculateRanks( void );
 qboolean SpotWouldTelefrag( gentity_t *spot );
+
+//
+// g_ra3.c
+void RA3_SetArenaCount( int count );
+qboolean RA3_Active( void );
+void RA3_Init( void );
+gentity_t *RA3_SelectSpawnPoint( gentity_t *ent, vec3_t origin, vec3_t angles );
+void RA3_Loadout( gentity_t *ent );
+qboolean RA3_KeepArmor( gentity_t *ent );
+qboolean RA3_BlockDamage( gentity_t *targ, gentity_t *attacker );
+qboolean RA3_HoldRespawn( gentity_t *ent );
+int RA3_BotOpponent( int clientNum );
+void RA3_SendArenas( int clientNum );
+void RA3_ClientBegin( gentity_t *ent );
+void RA3_ClientBegun( gentity_t *ent );
+qboolean RA3_ClientCommand( gentity_t *ent, const char *cmd );
+void RA3_RunFrame( void );
 
 //
 // g_svcmds.c

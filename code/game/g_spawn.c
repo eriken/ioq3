@@ -99,6 +99,7 @@ field_t fields[] = {
 	{"target", FOFS(target), F_STRING},
 	{"targetname", FOFS(targetname), F_STRING},
 	{"message", FOFS(message), F_STRING},
+	{"arena", FOFS(arena), F_INT},
 	{"team", FOFS(team), F_STRING},
 	{"wait", FOFS(wait), F_FLOAT},
 	{"random", FOFS(random), F_FLOAT},
@@ -277,6 +278,11 @@ qboolean G_CallSpawn( gentity_t *ent ) {
 	// check item spawn functions
 	for ( item=bg_itemlist+1 ; item->classname ; item++ ) {
 		if ( !strcmp(item->classname, ent->classname) ) {
+			if ( RA3_Active() ) {
+				// arenas hand out a fixed loadout; no pickups
+				G_FreeEntity( ent );
+				return qtrue;
+			}
 			G_SpawnItem( ent, item, qfalse );
 			return qtrue;
 		}
@@ -563,6 +569,7 @@ Every map should have exactly one worldspawn.
 */
 void SP_worldspawn( void ) {
 	char	*s;
+	int		i;
 
 	G_SpawnString( "classname", "", &s );
 	if ( Q_stricmp( s, "worldspawn" ) ) {
@@ -578,7 +585,10 @@ void SP_worldspawn( void ) {
 	trap_SetConfigstring( CS_MUSIC, s );
 
 	G_SpawnString( "message", "", &s );
-	trap_SetConfigstring( CS_MESSAGE, s );				// map specific message
+	trap_SetConfigstring( CS_MESSAGE, s );
+
+	G_SpawnInt( "arena", "0", &i );
+	RA3_SetArenaCount( i );				// map specific message
 
 	trap_SetConfigstring( CS_MOTD, g_motd.string );		// message of the day
 

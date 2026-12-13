@@ -1,0 +1,729 @@
+/*
+===========================================================================
+Rocket Arena style play on RA3 maps.
+
+RA3 maps tag every spawn point and intermission camera with an "arena"
+number, and worldspawn's "arena" key says how many arenas the map has. Each
+arena runs on its own: players queue in it as spectators, the two at the
+front fight with a full loadout, the winner stays and the loser goes to the
+back of the queue.
+
+In the base game, "\arena" lists arenas and "\arena <n>" joins one. It
+also answers RA3's own menu commands (see docs/ra3-protocol.md in
+ioq3-rocket-arena): "arenas" sends the arena list, "moveto <row>" joins.
+===========================================================================
+*/
+
+#include "g_local.h"
+
+#define RA3_MAX_ARENAS		16
+#define RA3_COUNTDOWN_MS	3000
+#define RA3_ROUNDOVER_MS	2500
+
+// arena game types, as RA3's arena list names them
+#define RA3_GT_ROCKETARENA	0
+
+typedef enum {
+	AS_IDLE,		// nobody fighting
+	AS_PRACTICE,	// one player alone, free to roam
+	AS_COUNTDOWN,	// two fighters spawned, no damage yet
+	AS_FIGHT,
+	AS_ROUNDOVER	// someone died; short pause before the next round
+} arenaState_t;
+
+typedef struct {
+	char			name[64];
+	gentity_t		*spot;			// intermission camera for spectators
+	int				numSpawns;
+
+	arenaState_t	state;
+	int				stateTime;		// when the countdown or pause ends
+	int				lastCount;		// last countdown second announced
+	int				fighters[2];	// client numbers, -1 for none
+} arena_t;
+
+static arena_t	arenas[RA3_MAX_ARENAS + 1];	// 1-based, 0 is the lobby
+static int		numArenas;
+
+/*
+================
+RA3_SetArenaCount
+
+Called from SP_worldspawn with the map's "arena" key, before the other
+entities spawn.
+================
+*/
+void RA3_SetArenaCount( int count ) {
+	if ( count > RA3_MAX_ARENAS ) {
+		G_Printf( "RA3: map has %i arenas, using the first %i\n", count, RA3_MAX_ARENAS );
+		count = RA3_MAX_ARENAS;
+	}
+	numArenas = count > 0 ? count : 0;
+}
+
+qboolean RA3_Active( void ) {
+	return numArenas > 0;
+}
+
+static qboolean FighterOut( int a, int n );
+
+static int ClientArena( gentity_t *ent ) {
+	return ent->client ? ent->client->pers.arena : 0;
+}
+
+/*
+================
+RA3_Init
+
+Called after the map's entities have spawned.
+================
+*/
+void RA3_Init( void ) {
+	gentity_t	*ent;
+	int			a;
+
+	memset( arenas, 0, sizeof( arenas ) );
+	if ( !RA3_Active() ) {
+		return;
+	}
+
+	for ( a = 1; a <= numArenas; a++ ) {
+		Com_sprintf( arenas[a].name, sizeof( arenas[a].name ), "Arena %i", a );
+		arenas[a].fighters[0] = arenas[a].fighters[1] = -1;
+	}
+
+	ent = NULL;
+	while ( ( ent = G_Find( ent, FOFS( classname ), "info_player_intermission" ) ) != NULL ) {
+		if ( ent->arena < 1 || ent->arena > numArenas ) {
+			continue;
+		}
+		arenas[ent->arena].spot = ent;
+		if ( ent->message && ent->message[0] ) {
+			Q_strncpyz( arenas[ent->arena].name, ent->message, sizeof( arenas[ent->arena].name ) );
+		}
+	}
+
+	ent = NULL;
+	while ( ( ent = G_Find( ent, FOFS( classname ), "info_player_deathmatch" ) ) != NULL ) {
+		if ( ent->arena >= 1 && ent->arena <= numArenas ) {
+			arenas[ent->arena].numSpawns++;
+		}
+	}
+
+	for ( a = 1; a <= numArenas; a++ ) {
+		G_Printf( "RA3 arena %i: %s, %i spawns%s\n", a, arenas[a].name,
+			arenas[a].numSpawns, arenas[a].spot ? "" : ", no camera" );
+	}
+}
+
+/*
+================
+Clients in arenas
+================
+*/
+static qboolean ClientInArena( int clientNum, int a ) {
+	gclient_t *cl;
+
+	if ( clientNum < 0 || clientNum >= level.maxclients ) {
+		return qfalse;
+	}
+	cl = &level.clients[clientNum];
+	return cl->pers.connected == CON_CONNECTED && cl->pers.arena == a;
+}
+
+static int ArenaPlayerCount( int a ) {
+	int i, count = 0;
+
+	for ( i = 0; i < level.maxclients; i++ ) {
+		if ( ClientInArena( i, a ) ) {
+			count++;
+		}
+	}
+	return count;
+}
+
+static qboolean IsFighter( int a, int clientNum ) {
+	return arenas[a].fighters[0] == clientNum || arenas[a].fighters[1] == clientNum;
+}
+
+// The waiting client who has been in the queue longest.
+static int NextInQueue( int a, int exclude ) {
+	int i, best = -1;
+
+	for ( i = 0; i < level.maxclients; i++ ) {
+		if ( i == exclude || !ClientInArena( i, a ) ) {
+			continue;
+		}
+		if ( best < 0 || level.clients[i].pers.arenaQueueTime < level.clients[best].pers.arenaQueueTime ) {
+			best = i;
+		}
+	}
+	return best;
+}
+
+static void ArenaPrint( int a, const char *cmd ) {
+	int i;
+
+	for ( i = 0; i < level.maxclients; i++ ) {
+		if ( ClientInArena( i, a ) ) {
+			trap_SendServerCommand( i, cmd );
+		}
+	}
+}
+
+/*
+================
+Putting clients into the world
+================
+*/
+static void PlaceClient( gentity_t *ent, team_t team ) {
+	gclient_t *cl = ent->client;
+
+	if ( ent->r.linked ) {
+		trap_UnlinkEntity( ent );
+	}
+	cl->sess.sessionTeam = team;
+	cl->sess.spectatorState = team == TEAM_SPECTATOR ? SPECTATOR_FREE : SPECTATOR_NOT;
+	cl->sess.spectatorClient = 0;
+	ClientUserinfoChanged( ent - g_entities );
+	ClientSpawn( ent );
+}
+
+static void PutSpectator( gentity_t *ent ) {
+	PlaceClient( ent, TEAM_SPECTATOR );
+}
+
+static void PutFighter( gentity_t *ent ) {
+	PlaceClient( ent, TEAM_FREE );
+}
+
+/*
+================
+RA3_SelectSpawnPoint
+
+Spawn point for a client in an arena, or NULL to let the normal code choose
+(maps without arenas, and spectators in the lobby).
+================
+*/
+gentity_t *RA3_SelectSpawnPoint( gentity_t *ent, vec3_t origin, vec3_t angles ) {
+	gentity_t	*spot, *best;
+	gentity_t	*opponent;
+	int			a, i, count;
+	float		dist, bestDist;
+	vec3_t		delta;
+
+	if ( !RA3_Active() ) {
+		return NULL;
+	}
+	a = ClientArena( ent );
+	if ( a < 1 || a > numArenas ) {
+		return NULL;
+	}
+
+	if ( ent->client->sess.sessionTeam == TEAM_SPECTATOR ) {
+		if ( !arenas[a].spot ) {
+			return NULL;
+		}
+		VectorCopy( arenas[a].spot->s.origin, origin );
+		VectorCopy( arenas[a].spot->s.angles, angles );
+		return arenas[a].spot;
+	}
+
+	// the other fighter, if alive in this arena
+	opponent = NULL;
+	for ( i = 0; i < 2; i++ ) {
+		int n = arenas[a].fighters[i];
+		if ( n >= 0 && n != ent - g_entities && ClientInArena( n, a )
+			&& g_entities[n].health > 0 && level.clients[n].sess.sessionTeam != TEAM_SPECTATOR ) {
+			opponent = &g_entities[n];
+		}
+	}
+
+	// furthest spawn from the opponent, else a random one
+	best = NULL;
+	bestDist = -1;
+	count = 0;
+	spot = NULL;
+	while ( ( spot = G_Find( spot, FOFS( classname ), "info_player_deathmatch" ) ) != NULL ) {
+		if ( spot->arena != a ) {
+			continue;
+		}
+		count++;
+		if ( opponent ) {
+			VectorSubtract( spot->s.origin, opponent->r.currentOrigin, delta );
+			dist = VectorLength( delta );
+		} else {
+			dist = random();
+		}
+		if ( dist > bestDist ) {
+			bestDist = dist;
+			best = spot;
+		}
+	}
+
+	if ( !best ) {
+		return NULL;
+	}
+	VectorCopy( best->s.origin, origin );
+	origin[2] += 9;
+	VectorCopy( best->s.angles, angles );
+	return best;
+}
+
+/*
+================
+RA3_Loadout
+
+Called from ClientSpawn for players in the world: RA3's default arena
+settings (weapons 1-8, 100 health, 200 armor, full ammo).
+================
+*/
+void RA3_Loadout( gentity_t *ent ) {
+	gclient_t *cl = ent->client;
+
+	if ( !RA3_Active() || ClientArena( ent ) < 1 || cl->sess.sessionTeam == TEAM_SPECTATOR ) {
+		return;
+	}
+
+	cl->ps.stats[STAT_WEAPONS] = ( 1 << WP_GAUNTLET ) | ( 1 << WP_MACHINEGUN ) | ( 1 << WP_SHOTGUN )
+		| ( 1 << WP_GRENADE_LAUNCHER ) | ( 1 << WP_ROCKET_LAUNCHER ) | ( 1 << WP_LIGHTNING )
+		| ( 1 << WP_RAILGUN ) | ( 1 << WP_PLASMAGUN );
+
+	cl->ps.ammo[WP_GAUNTLET] = -1;
+	cl->ps.ammo[WP_MACHINEGUN] = 200;
+	cl->ps.ammo[WP_SHOTGUN] = 100;
+	cl->ps.ammo[WP_GRENADE_LAUNCHER] = 20;
+	cl->ps.ammo[WP_ROCKET_LAUNCHER] = 50;
+	cl->ps.ammo[WP_LIGHTNING] = 150;
+	cl->ps.ammo[WP_RAILGUN] = 50;
+	cl->ps.ammo[WP_PLASMAGUN] = 100;
+
+	// bots' handicap lowers max health; arenas give everyone the same
+	cl->ps.stats[STAT_MAX_HEALTH] = 100;
+	ent->health = cl->ps.stats[STAT_HEALTH] = 100;
+	cl->ps.stats[STAT_ARMOR] = 200;
+}
+
+/*
+================
+RA3_KeepArmor
+
+Arena armor starts above max health; don't let it tick down.
+================
+*/
+qboolean RA3_KeepArmor( gentity_t *ent ) {
+	return RA3_Active() && ClientArena( ent ) > 0;
+}
+
+/*
+================
+RA3_BotOpponent
+
+The other fighter in this client's arena, if alive, else -1. Bots hunt it,
+since arenas have no items to go for.
+================
+*/
+int RA3_BotOpponent( int clientNum ) {
+	int a, i, n;
+
+	if ( !RA3_Active() ) {
+		return -1;
+	}
+	a = level.clients[clientNum].pers.arena;
+	if ( a < 1 || !IsFighter( a, clientNum ) ) {
+		return -1;
+	}
+	for ( i = 0; i < 2; i++ ) {
+		n = arenas[a].fighters[i];
+		if ( n >= 0 && n != clientNum && !FighterOut( a, n ) ) {
+			return n;
+		}
+	}
+	return -1;
+}
+
+/*
+================
+RA3_BlockDamage
+
+No damage across arenas, in the lobby, or outside a running round.
+================
+*/
+qboolean RA3_BlockDamage( gentity_t *targ, gentity_t *attacker ) {
+	int a;
+
+	if ( !RA3_Active() || !targ->client ) {
+		return qfalse;
+	}
+	a = ClientArena( targ );
+	if ( a < 1 ) {
+		return qtrue;
+	}
+	if ( attacker && attacker->client && attacker != targ && ClientArena( attacker ) != a ) {
+		return qtrue;
+	}
+	return arenas[a].state == AS_COUNTDOWN || arenas[a].state == AS_ROUNDOVER;
+}
+
+/*
+================
+RA3_HoldRespawn
+
+Arena players don't respawn by clicking; the arena brings them back.
+================
+*/
+qboolean RA3_HoldRespawn( gentity_t *ent ) {
+	return RA3_Active() && ClientArena( ent ) > 0;
+}
+
+/*
+================
+Arena list for RA3's menus
+================
+*/
+void RA3_SendArenas( int clientNum ) {
+	char	buf[MAX_STRING_CHARS];
+	char	name[64];
+	char	*p;
+	int		a;
+
+	if ( !RA3_Active() ) {
+		return;
+	}
+	Com_sprintf( buf, sizeof( buf ), "arenas %i", numArenas );
+	for ( a = 1; a <= numArenas; a++ ) {
+		Q_strncpyz( name, arenas[a].name, sizeof( name ) );
+		for ( p = name; *p; p++ ) {
+			if ( *p == '"' ) {
+				*p = '\'';
+			}
+		}
+		// name, game type, players, players per team
+		Q_strcat( buf, sizeof( buf ), va( " \"%s\" %i %i %i", name,
+			RA3_GT_ROCKETARENA, ArenaPlayerCount( a ), 1 ) );
+	}
+	trap_SendServerCommand( clientNum, buf );
+}
+
+// The base game's client has no arena picker yet: list arenas in the console.
+static void PrintArenas( gentity_t *ent ) {
+	char	buf[MAX_STRING_CHARS];
+	int		a;
+
+	Q_strncpyz( buf, "print \"Arenas (switch with \\arena <number>):\n", sizeof( buf ) );
+	for ( a = 1; a <= numArenas; a++ ) {
+		Q_strcat( buf, sizeof( buf ), va( "%s%2i  %s  (%i players)\n",
+			a == ent->client->pers.arena ? S_COLOR_YELLOW : S_COLOR_WHITE,
+			a, arenas[a].name, ArenaPlayerCount( a ) ) );
+	}
+	Q_strcat( buf, sizeof( buf ), S_COLOR_WHITE "\"" );
+	trap_SendServerCommand( ent - g_entities, buf );
+}
+
+/*
+================
+BotArena
+
+Bots can't use the menus: they go where a human is playing, else arena 1.
+================
+*/
+static int BotArena( void ) {
+	int i;
+
+	for ( i = 0; i < level.maxclients; i++ ) {
+		gclient_t *cl = &level.clients[i];
+		if ( cl->pers.connected == CON_CONNECTED && cl->pers.arena > 0
+			&& !( g_entities[i].r.svFlags & SVF_BOT ) ) {
+			return cl->pers.arena;
+		}
+	}
+	return 1;
+}
+
+/*
+================
+RA3_ClientBegin
+
+Everyone starts in an arena: bots go where a human is, humans to arena 1.
+Called from ClientBegin before the client spawns.
+================
+*/
+void RA3_ClientBegin( gentity_t *ent ) {
+	if ( !RA3_Active() ) {
+		return;
+	}
+	ent->client->pers.arena = ( ent->r.svFlags & SVF_BOT ) ? BotArena() : 1;
+	ent->client->pers.arenaQueueTime = level.time;
+	ent->client->sess.sessionTeam = TEAM_SPECTATOR;
+	ent->client->sess.spectatorState = SPECTATOR_FREE;
+}
+
+// After ClientBegin: tell the client where it is.
+void RA3_ClientBegun( gentity_t *ent ) {
+	int a = ent->client->pers.arena;
+
+	if ( !RA3_Active() || ( ent->r.svFlags & SVF_BOT ) ) {
+		return;
+	}
+	trap_SendServerCommand( ent - g_entities, va( "cp \"%s\n\n" S_COLOR_WHITE
+		"\\arena in the console to change\n\"", arenas[a].name ) );
+	PrintArenas( ent );
+}
+
+static void MoveToArena( gentity_t *ent, int a );
+
+static qboolean HumanInArena( int a ) {
+	int i;
+
+	for ( i = 0; i < level.maxclients; i++ ) {
+		if ( ClientInArena( i, a ) && !( g_entities[i].r.svFlags & SVF_BOT ) ) {
+			return qtrue;
+		}
+	}
+	return qfalse;
+}
+
+// Bots in arenas with no human follow a human into their new arena.
+static void BotsFollow( int a ) {
+	int i;
+
+	for ( i = 0; i < level.maxclients; i++ ) {
+		gclient_t *cl = &level.clients[i];
+		if ( cl->pers.connected == CON_CONNECTED && ( g_entities[i].r.svFlags & SVF_BOT )
+			&& cl->pers.arena != a && !HumanInArena( cl->pers.arena ) ) {
+			MoveToArena( &g_entities[i], a );
+		}
+	}
+}
+
+static void MoveToArena( gentity_t *ent, int a ) {
+	gclient_t *cl = ent->client;
+
+	if ( a == cl->pers.arena ) {
+		return;
+	}
+	cl->pers.arena = a;
+	cl->pers.arenaQueueTime = level.time;
+	PutSpectator( ent );
+
+	if ( a > 0 ) {
+		trap_SendServerCommand( -1, va( "print \"%s" S_COLOR_WHITE " joined %s\n\"",
+			cl->pers.netname, arenas[a].name ) );
+		if ( !( ent->r.svFlags & SVF_BOT ) ) {
+			BotsFollow( a );
+		}
+	}
+}
+
+/*
+================
+RA3_ClientCommand
+
+Arena commands. Returns qtrue if handled. "moveto", "leavearena" and
+"arenas" are what RA3's own menus send.
+================
+*/
+qboolean RA3_ClientCommand( gentity_t *ent, const char *cmd ) {
+	char	arg[MAX_TOKEN_CHARS];
+	int		row;
+
+	if ( !RA3_Active() ) {
+		return qfalse;
+	}
+
+	if ( !Q_stricmp( cmd, "moveto" ) ) {
+		// the menu sends the 0-based row of the arena list
+		trap_Argv( 1, arg, sizeof( arg ) );
+		row = atoi( arg );
+		if ( row < 0 || row >= numArenas ) {
+			trap_SendServerCommand( ent - g_entities, "print \"No such arena.\n\"" );
+			return qtrue;
+		}
+		MoveToArena( ent, row + 1 );
+		return qtrue;
+	}
+	if ( !Q_stricmp( cmd, "leavearena" ) ) {
+		MoveToArena( ent, 0 );
+		return qtrue;
+	}
+	if ( !Q_stricmp( cmd, "arena" ) ) {
+		trap_Argv( 1, arg, sizeof( arg ) );
+		row = atoi( arg );
+		if ( trap_Argc() < 2 ) {
+			PrintArenas( ent );
+		} else if ( row < 1 || row > numArenas ) {
+			trap_SendServerCommand( ent - g_entities, "print \"No such arena.\n\"" );
+		} else {
+			MoveToArena( ent, row );
+		}
+		return qtrue;
+	}
+	if ( !Q_stricmp( cmd, "arenas" ) ) {
+		RA3_SendArenas( ent - g_entities );
+		return qtrue;
+	}
+	if ( !Q_stricmp( cmd, "jointeam" ) ) {
+		trap_SendServerCommand( ent - g_entities, "print \"Team arenas aren't supported yet.\n\"" );
+		return qtrue;
+	}
+	if ( !Q_stricmp( cmd, "team" ) ) {
+		trap_SendServerCommand( ent - g_entities, "print \"Use \\arena <number> to pick an arena.\n\"" );
+		return qtrue;
+	}
+	return qfalse;
+}
+
+/*
+================
+Rounds
+================
+*/
+static void StartRound( int a ) {
+	arena_t		*ar = &arenas[a];
+	int			f0, f1;
+
+	f0 = NextInQueue( a, -1 );
+	f1 = NextInQueue( a, f0 );
+	if ( f0 < 0 || f1 < 0 ) {
+		return;
+	}
+
+	ar->fighters[0] = f0;
+	ar->fighters[1] = f1;
+	ar->state = AS_COUNTDOWN;
+	ar->stateTime = level.time + RA3_COUNTDOWN_MS;
+	ar->lastCount = 0;
+
+	PutFighter( &g_entities[f0] );
+	PutFighter( &g_entities[f1] );
+	G_LogPrintf( "RA3: arena %i round, %i vs %i\n", a, f0, f1 );
+
+	ArenaPrint( a, va( "print \"%s" S_COLOR_WHITE " vs %s\n\"",
+		level.clients[f0].pers.netname, level.clients[f1].pers.netname ) );
+}
+
+static qboolean FighterOut( int a, int n ) {
+	if ( n < 0 ) {
+		return qtrue;
+	}
+	if ( !ClientInArena( n, a ) || level.clients[n].sess.sessionTeam == TEAM_SPECTATOR ) {
+		return qtrue;
+	}
+	return g_entities[n].health <= 0;
+}
+
+static void EndRound( int a ) {
+	arena_t	*ar = &arenas[a];
+	qboolean out0 = FighterOut( a, ar->fighters[0] );
+	qboolean out1 = FighterOut( a, ar->fighters[1] );
+	int		winner = -1;
+
+	if ( !out0 ) {
+		winner = ar->fighters[0];
+	} else if ( !out1 ) {
+		winner = ar->fighters[1];
+	}
+
+	G_LogPrintf( "RA3: arena %i round over, winner %i\n", a, winner );
+	if ( winner >= 0 ) {
+		ArenaPrint( a, va( "cp \"%s" S_COLOR_WHITE " wins the round\n\"", level.clients[winner].pers.netname ) );
+		ArenaPrint( a, va( "print \"%s" S_COLOR_WHITE " wins the round\n\"", level.clients[winner].pers.netname ) );
+	} else {
+		ArenaPrint( a, "cp \"Draw\n\"" );
+		ArenaPrint( a, "print \"Draw\n\"" );
+	}
+	ar->state = AS_ROUNDOVER;
+	ar->stateTime = level.time + RA3_ROUNDOVER_MS;
+}
+
+// After the pause: losers to the back of the queue, the winner stays.
+static void FinishRound( int a ) {
+	arena_t	*ar = &arenas[a];
+	int		i, n;
+
+	for ( i = 0; i < 2; i++ ) {
+		n = ar->fighters[i];
+		ar->fighters[i] = -1;
+		if ( n < 0 || !ClientInArena( n, a ) ) {
+			continue;
+		}
+		if ( g_entities[n].health <= 0 ) {
+			level.clients[n].pers.arenaQueueTime = level.time + i;
+			CopyToBodyQue( &g_entities[n] );
+			PutSpectator( &g_entities[n] );
+		}
+	}
+	ar->state = AS_IDLE;
+}
+
+static void RunArena( int a ) {
+	arena_t	*ar = &arenas[a];
+	int		count, n, secs;
+
+	switch ( ar->state ) {
+	case AS_IDLE:
+	case AS_PRACTICE:
+		count = ArenaPlayerCount( a );
+		if ( count >= 2 ) {
+			StartRound( a );
+		} else if ( count == 1 ) {
+			n = NextInQueue( a, -1 );
+			if ( ar->state == AS_IDLE || ar->fighters[0] != n ) {
+				ar->state = AS_PRACTICE;
+				ar->fighters[0] = n;
+				ar->fighters[1] = -1;
+				PutFighter( &g_entities[n] );
+				trap_SendServerCommand( n, "cp \"Waiting for an opponent\n\"" );
+			} else if ( g_entities[n].health <= 0
+				&& level.time > level.clients[n].respawnTime ) {
+				CopyToBodyQue( &g_entities[n] );
+				PutFighter( &g_entities[n] );
+			}
+		} else {
+			ar->state = AS_IDLE;
+			ar->fighters[0] = ar->fighters[1] = -1;
+		}
+		break;
+
+	case AS_COUNTDOWN:
+		if ( FighterOut( a, ar->fighters[0] ) || FighterOut( a, ar->fighters[1] ) ) {
+			// someone left before the fight started
+			EndRound( a );
+			break;
+		}
+		if ( level.time >= ar->stateTime ) {
+			ar->state = AS_FIGHT;
+			ArenaPrint( a, "cp \"FIGHT!\n\"" );
+			break;
+		}
+		secs = ( ar->stateTime - level.time + 999 ) / 1000;
+		if ( secs != ar->lastCount ) {
+			ar->lastCount = secs;
+			ArenaPrint( a, va( "cp \"%i\n\"", secs ) );
+		}
+		break;
+
+	case AS_FIGHT:
+		if ( FighterOut( a, ar->fighters[0] ) || FighterOut( a, ar->fighters[1] ) ) {
+			EndRound( a );
+		}
+		break;
+
+	case AS_ROUNDOVER:
+		if ( level.time >= ar->stateTime ) {
+			FinishRound( a );
+		}
+		break;
+	}
+}
+
+void RA3_RunFrame( void ) {
+	int a;
+
+	if ( !RA3_Active() || level.intermissiontime ) {
+		return;
+	}
+	for ( a = 1; a <= numArenas; a++ ) {
+		RunArena( a );
+	}
+}

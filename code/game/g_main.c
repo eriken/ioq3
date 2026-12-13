@@ -483,6 +483,7 @@ void G_InitGame( int levelTime, int randomSeed, int restart ) {
 
 	// parse the key/value pairs and spawn gentities
 	G_SpawnEntitiesFromString();
+	RA3_Init();
 
 	// general initialization
 	G_FindTeams();
@@ -1386,7 +1387,8 @@ void CheckExitRules( void ) {
 		trap_Cvar_Update( &g_fraglimit );
 	}
 
-	if ( g_gametype.integer < GT_CTF && g_fraglimit.integer ) {
+	// arena maps end on the time limit only, as in RA3
+	if ( g_gametype.integer < GT_CTF && g_fraglimit.integer && !RA3_Active() ) {
 		if ( level.teamScores[TEAM_RED] >= g_fraglimit.integer ) {
 			trap_SendServerCommand( -1, "print \"Red hit the fraglimit.\n\"" );
 			LogExit( "Fraglimit hit." );
@@ -1871,6 +1873,9 @@ void G_RunFrame( int levelTime ) {
 
 	// see if it is time to do a tournement restart
 	CheckTournament();
+
+	// run the arenas' rounds
+	RA3_RunFrame();
 
 	// see if it is time to end the level
 	CheckExitRules();
