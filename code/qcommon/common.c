@@ -2485,6 +2485,10 @@ void Com_ReadCDKey( const char *filename ) {
 /*
 =================
 Com_AppendCDKey
+
+Old mods built from id's SDK often claim a CD key of their own (their UI
+answers UI_HASUNIQUECDKEY with qtrue), which makes the menu ask for a key.
+When the mod folder has no valid key, use the base game's key instead.
 =================
 */
 void Com_AppendCDKey( const char *filename ) {
@@ -2494,21 +2498,22 @@ void Com_AppendCDKey( const char *filename ) {
 
 	Com_sprintf(fbuffer, sizeof(fbuffer), "%s/q3key", filename);
 
-	FS_BaseDir_FOpenFileRead( fbuffer, &f );
-	if (!f) {
-		Com_Memset( &cl_cdkey[16], '\0', 17 );
-		return;
-	}
-
 	Com_Memset( buffer, 0, sizeof(buffer) );
 
-	FS_Read( buffer, 16, f );
-	FS_FCloseFile( f );
+	FS_BaseDir_FOpenFileRead( fbuffer, &f );
+	if (f) {
+		FS_Read( buffer, 16, f );
+		FS_FCloseFile( f );
+		Q_strlwr( buffer );
+	}
+
+	Com_Memset( &cl_cdkey[16], '\0', 17 );
 
 	if (CL_CDKeyValidate(buffer, NULL)) {
-		strcat( &cl_cdkey[16], buffer );
-	} else {
-		Com_Memset( &cl_cdkey[16], '\0', 17 );
+		Q_strncpyz( &cl_cdkey[16], buffer, 17 );
+	} else if (cl_cdkey[0]) {
+		// fall back to the base game's key, read by Com_ReadCDKey
+		Com_Memcpy( &cl_cdkey[16], cl_cdkey, 16 );
 	}
 }
 
