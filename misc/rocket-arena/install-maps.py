@@ -6,22 +6,26 @@ Reads an installed copy of the RA3 mod and writes one pk3 into baseq3 with:
     (some RA3 maps carry copies, one an older version of a base shader file
     that would break base maps);
   - shaders from those left-out shader files that the base game lacks;
-  - bot navigation (maps/*.aas) from zz-ioq3-rocket-arena-aas.pk3, if found
-    (built with tools/make-aas.sh in ioq3-rocket-arena);
+  - bot navigation (maps/*.aas): built with bspc when --bspc is given
+    (see README.md), else kept from the pk3 this script wrote before;
   - scripts/rocketarena.arena, which lists the maps under "Rocket Arena" in
     Skirmish.
 
 Nothing of RA3's menus or game code is copied. RA3's files are not ours to
 share: the pk3 is for the local install only.
 
-usage: python3 -I install-maps.py [--ra3 DIR] [--baseq3 DIR]
+usage: python3 -I install-maps.py [--ra3 DIR] [--baseq3 DIR] [--bspc PATH]
 """
 import argparse
+import concurrent.futures
 import glob
 import os
 import re
+import shutil
 import struct
+import subprocess
 import sys
+import tempfile
 import zipfile
 
 HOME = os.path.expanduser('~/Library/Application Support/Quake3')
@@ -53,11 +57,51 @@ def map_title(bsp):
     return keys.get('message', '').replace('"', "'").strip()
 
 
+def build_aas(bspc, bsps, jobs):
+    """Run bspc on each (name, bsp bytes); returns {name: aas bytes}."""
+    work = tempfile.mkdtemp(prefix='ra3-aas-')
+    env = dict(os.environ, BSPC_ALLOW_LEAK='1')
+
+    def one(item):
+        name, data = item
+        d = os.path.join(work, name)
+        os.makedirs(d)
+        bsp = os.path.join(d, name + '.bsp')
+        with open(bsp, 'wb') as f:
+            f.write(data)
+        # -forcesidesvisible: without it bspc drops most of these maps.
+        # ra3map3 and ra3map7 have holes in their outer walls; BSPC_ALLOW_LEAK
+        # (from bspc-macos.patch) builds them anyway.
+        with open(os.path.join(d, 'bspc.txt'), 'w') as log:
+            subprocess.run([bspc, '-forcesidesvisible', '-bsp2aas', bsp, '-output', d],
+                           cwd=d, env=env, stdout=log, stderr=subprocess.STDOUT)
+        aas = os.path.join(d, name + '.aas')
+        if not os.path.exists(aas):
+            return name, None
+        with open(aas, 'rb') as f:
+            return name, f.read()
+
+    out = {}
+    try:
+        with concurrent.futures.ThreadPoolExecutor(jobs) as pool:
+            for name, aas in pool.map(one, bsps):
+                print(f'  bot navigation for {name}: {"ok" if aas else "FAILED"}', flush=True)
+                if aas:
+                    out[name] = aas
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+    return out
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     ap.add_argument('--ra3', default=os.path.join(HOME, 'arena'))
     ap.add_argument('--baseq3', default=os.path.join(HOME, 'baseq3'))
+    ap.add_argument('--bspc', help='bspc built with bspc-macos.patch; builds bot navigation')
+    ap.add_argument('--jobs', type=int, default=max(1, (os.cpu_count() or 2) - 2))
     args = ap.parse_args()
+    if args.bspc and not os.access(args.bspc, os.X_OK):
+        sys.exit(f'not executable: {args.bspc}')
 
     base_files, base_shaders = {}, set()
     for p in sorted(glob.glob(os.path.join(args.baseq3, 'pak*.pk3'))):
@@ -75,6 +119,21 @@ def main():
 
     out_path = os.path.join(args.baseq3, OUT_NAME)
     tmp_path = out_path + '.tmp'
+
+    # bot navigation: build it, or keep what an earlier run put in the pk3
+    aas = {}
+    if args.bspc:
+        bsps = []
+        for p in map_pk3s:
+            with zipfile.ZipFile(p) as z:
+                bsps += [(os.path.basename(n)[:-4], z.read(n)) for n in z.namelist()
+                         if n.lower().startswith('maps/') and n.lower().endswith('.bsp')]
+        print(f'building bot navigation for {len(bsps)} maps (takes a few minutes)...', flush=True)
+        aas = build_aas(os.path.abspath(args.bspc), bsps, args.jobs)
+    elif os.path.exists(out_path):
+        with zipfile.ZipFile(out_path) as z:
+            aas = {os.path.basename(n)[:-4]: z.read(n) for n in z.namelist()
+                   if n.lower().endswith('.aas')}
     written, skipped, arenas = set(), [], []
     with zipfile.ZipFile(tmp_path, 'w') as out:
         def add(name, data):
@@ -106,14 +165,12 @@ def main():
                         m = os.path.basename(name)[:-4]
                         arenas.append((m, map_title(data) or m))
 
-        aas = os.path.join(args.ra3, 'zz-ioq3-rocket-arena-aas.pk3')
-        if os.path.exists(aas):
-            with zipfile.ZipFile(aas) as z:
-                for name in z.namelist():
-                    if name.lower().endswith('.aas'):
-                        add(name, z.read(name))
-        else:
-            print('note: no bot navigation found; bots will stand still')
+        for m, data in sorted(aas.items()):
+            add(f'maps/{m}.aas', data)
+        missing = sorted({m for m, _ in arenas} - set(aas))
+        if missing:
+            print(f'note: no bot navigation for {", ".join(missing)}; bots stand still there'
+                  + ('' if args.bspc else ' (run with --bspc to build it)'))
 
         arena_file = ''.join(f'{{\nmap "{m}"\nlongname "{t}"\ntype "ra3"\n}}\n\n'
                              for m, t in sorted(arenas, key=lambda a: a[0]))

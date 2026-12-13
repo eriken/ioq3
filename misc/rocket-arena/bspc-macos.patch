@@ -1,0 +1,38 @@
+diff --git a/aas_create.c b/aas_create.c
+index c4443d3..0f38564 100644
+--- a/aas_create.c
++++ b/aas_create.c
+@@ -1,3 +1,4 @@
++#include <stdlib.h>
+ /*
+ ===========================================================================
+ Copyright (C) 1999-2005 Id Software, Inc.
+@@ -1083,8 +1084,12 @@ void AAS_Create(char *aasfile)
+ 	else
+ 	{
+ 		LeakFile(tree);
+-		Error("**** leaked ****\n");
+-		return;
++		if (!getenv("BSPC_ALLOW_LEAK"))
++		{
++			Error("**** leaked ****\n");
++			return;
++		} //end if
++		Log_Print("**** leaked, continuing (BSPC_ALLOW_LEAK) ****\n");
+ 	} //end else
+ 	//create AAS from the BSP tree
+ 	//==========================================
+diff --git a/deps/qcommon/q_platform.h b/deps/qcommon/q_platform.h
+index ab9b790..aa64244 100644
+--- a/deps/qcommon/q_platform.h
++++ b/deps/qcommon/q_platform.h
+@@ -152,6 +152,9 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
+ #elif defined __x86_64__
+ #define ARCH_STRING "x86_64"
+ #define Q3_LITTLE_ENDIAN
++#elif defined __aarch64__
++#define ARCH_STRING "arm64"
++#define Q3_LITTLE_ENDIAN
+ #endif
+ 
+ #define DLL_EXT ".dylib"
