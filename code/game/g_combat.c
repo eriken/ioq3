@@ -978,6 +978,10 @@ void G_Damage( gentity_t *targ, gentity_t *inflictor, gentity_t *attacker,
 	// always give half damage if hurting self
 	// calculated after knockback, so rocket jumping works
 	if ( targ == attacker) {
+		if ( RA3_Active() && client ) {
+			// arenas: your own weapons push you but don't hurt
+			return;
+		}
 		damage *= 0.5;
 	}
 
