@@ -1450,10 +1450,36 @@ int FS_FindVM(void **startSearch, char *found, int foundlen, const char *name, i
 
 	if(!fs_numServerPaks && (!lastSearch || lastSearch->dir))
 	{
-		// first pass: directories only
+		const char *topGame = NULL;
+		char unused[MAX_OSPATH];
+
+		// Loose modules only win over pk3 files of their own game dir: find
+		// the highest priority game dir that has this VM at all, so a mod's
+		// vm in a pk3 still beats the engine's loose baseq3 modules.
+		for(search = fs_searchpaths; search; search = search->next)
+		{
+			if(search->dir)
+			{
+				if(FS_FindVMInDir(search, unused, sizeof(unused), name, qvmName, enableDll) >= 0)
+				{
+					topGame = search->dir->gamedir;
+					break;
+				}
+			}
+			else if(search->pack && FS_FOpenFileReadDir(qvmName, search, NULL, qfalse, qfalse) > 0)
+			{
+				topGame = search->pack->pakGamename;
+				break;
+			}
+		}
+
+		// first pass: directories of that game dir only
 		for(search = lastSearch ? lastSearch->next : fs_searchpaths; search; search = search->next)
 		{
 			if(!search->dir)
+				continue;
+
+			if(topGame && Q_stricmp(search->dir->gamedir, topGame))
 				continue;
 
 			type = FS_FindVMInDir(search, found, foundlen, name, qvmName, enableDll);
