@@ -59,7 +59,7 @@ struct GameData: Equatable {
     }
 }
 
-final class Launcher: ObservableObject {
+final class Launcher: NSObject, ObservableObject {
     static let shared = Launcher()
 
     enum Phase { case idle, launching, running }
@@ -89,9 +89,12 @@ final class Launcher: ObservableObject {
         self?.showSetup = false
     }
 
+    let rocketArena = RocketArena()
+    private var rocketArenaWatch: AnyCancellable?
+
     var needsSetup: Bool { showSetup || data.level == .missing }
 
-    private init() {
+    private override init() {
         engineURL = Bundle.main.bundleURL
             .appendingPathComponent("Contents/Helpers/ioquake3.app")
         engineID = Bundle(url: engineURL)?.bundleIdentifier
@@ -102,7 +105,11 @@ final class Launcher: ObservableObject {
             folder = Self.candidates.first { GameData.inspect($0).level != .missing }
         }
         data = GameData.inspect(folder)
+        super.init()
 
+        // Play waits while the map pack is being written
+        rocketArenaWatch = rocketArena.$state.sink { [weak self] _ in self?.objectWillChange.send() }
+        rocketArena.refresh(dataFolder: data.folder)
         watchEngine()
     }
 
@@ -121,17 +128,19 @@ final class Launcher: ObservableObject {
     var engineAvailable: Bool { engineID != nil }
 
     var canPlay: Bool {
-        engineAvailable && data.level != .missing && phase == .idle
+        engineAvailable && data.level != .missing && phase == .idle && !rocketArena.isWorking
     }
 
     func setFolder(_ url: URL) {
         let root = GameData.root(of: url)
         UserDefaults.standard.set(root.path, forKey: Self.folderKey)
         data = GameData.inspect(root)
+        rocketArena.refresh(dataFolder: data.folder)
     }
 
     func refresh() {
         data = GameData.inspect(data.folder)
+        rocketArena.refresh(dataFolder: data.folder)
     }
 
     func chooseFolder() {

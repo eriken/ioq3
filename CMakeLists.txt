@@ -108,6 +108,7 @@ include(server)
 include(renderer_vulkan)
 include(client)
 include(basegame)
+include(bspc)
 include(launcher)
 
 include(post_configure)

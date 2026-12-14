@@ -11,23 +11,37 @@ to 15, 3v3 up to 29, 4v4 above that. With fewer players, sides shrink to
 fit. In team rounds the sides wear red and blue skins and can't hurt each
 other. Skirmish adds random bots for the arena picked under "Start In":
 enough for two full sides, or three in a 1v1 arena so opponents rotate.
-Older map packs lack the team sizes Skirmish reads; run the script again
-to add them.
+Older map packs lack the team sizes Skirmish reads; the launcher offers to
+rebuild them.
 
-The maps come from the Rocket Arena 3 mod, which isn't ours to share. To
-play, install RA3 1.80 (`ra3180.zip`) into `arena/` in your Quake 3 folder
-(only its `.pk3` files are needed), then build the map pack:
+## The map pack
+
+The maps come from the Rocket Arena 3 mod. Its readme makes it freely
+distributable as long as the readme goes with it unchanged, so the original
+`ra3180.zip` is mirrored at
+[eriken/rocket-arena-3](https://github.com/eriken/rocket-arena-3).
+
+The launcher's **Install** button (code/launcher/RocketArena.swift) builds
+`baseq3/zz-rocket-arena-maps.pk3` in `~/Library/Application Support/Quake3`
+with the maps (minus files the base game already has), bot navigation, and
+the Skirmish map list. It uses the mod's `.pk3` files from an `arena` folder
+beside `baseq3` if there is one; otherwise it downloads `ra3180.zip` from
+the mirror and checks it against the SHA-256 pinned in RocketArena.swift.
+code/launcher/MapPack.swift builds the pack, running the bspc bundled in
+the app's `Contents/Helpers`. It takes a few minutes.
+
+`install-maps.py` does the same from the command line, for a build without
+the launcher:
 
     python3 -I misc/rocket-arena/install-maps.py --bspc /path/to/bspc
 
-This writes `baseq3/zz-rocket-arena-maps.pk3` with the maps (minus files
-the base game already has), bot navigation, and the Skirmish map list.
-Building navigation takes a few minutes. Without `--bspc`, the script keeps
-the navigation from the pk3 it wrote before; with none, bots stand still.
+Without `--bspc`, the script keeps the navigation from the pk3 it wrote
+before; with none, bots stand still. Keep the two in step.
 
 ## bspc
 
-bspc builds bot navigation (`.aas`) from a map. Build it from
+bspc builds bot navigation (`.aas`) from a map. cmake/bspc.cmake builds it
+into the launcher. To build it by hand, use
 [TTimo/bspc](https://github.com/TTimo/bspc) with `bspc-macos.patch`, which
 adds Apple Silicon support and the `BSPC_ALLOW_LEAK` option (ra3map3 and
 ra3map7 have holes in their outer walls, which stock bspc refuses):

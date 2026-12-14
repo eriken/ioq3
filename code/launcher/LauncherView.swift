@@ -88,6 +88,13 @@ struct LauncherView: View {
             dataPanel
                 .padding(.top, 8)
 
+            if launcher.data.level != .missing {
+                sectionTitle("ROCKET ARENA")
+                    .padding(.top, 18)
+                RocketArenaPanel(rocketArena: launcher.rocketArena)
+                    .padding(.top, 8)
+            }
+
             Button(action: { launcher.play() }) {
                 Text(playTitle)
                     .transaction { $0.animation = nil }
@@ -95,7 +102,7 @@ struct LauncherView: View {
             .buttonStyle(PlayButtonStyle())
             .disabled(!launcher.canPlay)
             .keyboardShortcut(.defaultAction)
-            .padding(.top, 24)
+            .padding(.top, 20)
 
             Text(launcher.message ?? " ")
                 .font(.footnote)
@@ -187,6 +194,82 @@ struct LauncherView: View {
         case .ready: return .green
         case .incomplete: return .yellow
         case .missing: return launcher.data.folder == nil ? .white.opacity(0.5) : .red
+        }
+    }
+}
+
+/// Whether Rocket Arena's maps are installed, and installing them.
+struct RocketArenaPanel: View {
+    @ObservedObject var rocketArena: RocketArena
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .center, spacing: 8) {
+                Image(systemName: symbol)
+                    .foregroundColor(color)
+                Text(rocketArena.summary)
+                    .font(.callout)
+                    .foregroundColor(.white.opacity(0.75))
+                    .lineLimit(2)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 8)
+                button
+            }
+            if rocketArena.isWorking {
+                if let progress = rocketArena.progress {
+                    ProgressView(value: progress)
+                        .progressViewStyle(.linear)
+                        .accentColor(Color.ember)
+                } else {
+                    ProgressView()
+                        .progressViewStyle(.linear)
+                        .accentColor(Color.ember)
+                }
+            }
+            if let error = rocketArena.error {
+                Text(error)
+                    .font(.footnote)
+                    .foregroundColor(Color(hex: 0xffb340))
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .padding(14)
+        .background(panel)
+    }
+
+    @ViewBuilder
+    private var button: some View {
+        switch rocketArena.state {
+        case .working:
+            Button("Cancel") { rocketArena.cancel() }
+                .buttonStyle(SteelButtonStyle())
+        case .missing:
+            Button("Install") { rocketArena.install() }
+                .buttonStyle(SteelButtonStyle())
+        case .outdated, .installed:
+            Button("Rebuild") { rocketArena.install() }
+                .buttonStyle(SteelButtonStyle())
+                .help("Build the map pack again")
+        case .checking:
+            EmptyView()
+        }
+    }
+
+    private var symbol: String {
+        switch rocketArena.state {
+        case .installed: return "checkmark.circle.fill"
+        case .outdated: return "exclamationmark.triangle.fill"
+        case .working: return "hammer.fill"
+        case .missing, .checking: return "arrow.down.circle"
+        }
+    }
+
+    private var color: Color {
+        switch rocketArena.state {
+        case .installed: return .green
+        case .outdated: return .yellow
+        case .working: return Color.ember
+        case .missing, .checking: return .white.opacity(0.6)
         }
     }
 }

@@ -55,9 +55,11 @@ for Windows, Linux or other systems, use
 * **Rocket Arena.** A Skirmish game type on Rocket Arena 3's maps: each map
   holds several arenas where two sides fight with a full loadout, the winners
   stay and the losers queue. Sides grow from 1v1 to 4v4 with the arena. The
-  maps aren't included; see `misc/rocket-arena/README.md` to build them from
-  your copy of the mod. Maps with external lightmaps, as some of them have,
-  are lit properly.
+  maps aren't in the app: the launcher's **Install** button downloads
+  Rocket Arena 3 (freely distributable, mirrored at
+  [eriken/rocket-arena-3](https://github.com/eriken/rocket-arena-3)) and
+  builds them, bot navigation included. Maps with external lightmaps, as
+  some of them have, are lit properly.
 * **No mods.** _Team Arena_ and Rocket Arena are built in instead, so
   there's no Mods menu, and `fs_game` and `fs_basegame` are ignored.
 * **A leaner menu.** Options that only applied to OpenGL or other platforms
@@ -101,8 +103,9 @@ from GOG or Steam). The data isn't free, only the engine source is.
    innoextract and SteamCMD come from [Homebrew](https://brew.sh); the
    launcher shows the commands to install them.
 3. Click **Play**.
-4. Optionally, for Rocket Arena, build its map pack from your copy of
-   Rocket Arena 3 as described in `misc/rocket-arena/README.md`.
+4. Optionally, click **Install** under Rocket Arena. It downloads the
+   Rocket Arena 3 mod and builds its maps, which takes a few minutes. With
+   the mod already in an `arena` folder beside `baseq3`, it uses that.
 
 Releases are signed with a Developer ID and notarized by Apple, so macOS
 opens them without a security warning.
