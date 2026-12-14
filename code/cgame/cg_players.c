@@ -1043,7 +1043,10 @@ void CG_NewClientInfo( int clientNum ) {
 		forceDefer = trap_MemoryRemaining() < 4000000;
 
 		// if we are defering loads, just have it pick the first valid
-		if ( forceDefer || (cg_deferPlayers.integer && !cg_buildScript.integer && !cg.loading ) ) {
+		// Rocket Arena swaps red and blue skins between rounds: load them
+		// now, or players show up in the wrong colours until you die
+		if ( forceDefer || (cg_deferPlayers.integer && !cg_buildScript.integer && !cg.loading
+			&& !Info_ValueForKey( configstring, "ar" )[0] ) ) {
 			// keep whatever they had if it won't violate team skins
 			CG_SetDeferredClientInfo( clientNum, &newInfo );
 			// if we are low on memory, leave them with this model

@@ -50,8 +50,17 @@ def shaders(text):
     return out
 
 
+def team_size(spawns):
+    """Players per side for an arena with this many spawn points.
+
+    Keep in step with TeamSizeForSpawns() in code/game/g_ra3.c, which plays
+    the rounds; this copy tells Skirmish how many bots to add.
+    """
+    return 4 if spawns >= 30 else 3 if spawns >= 16 else 2 if spawns >= 8 else 1
+
+
 def map_info(bsp):
-    """(title, [arena names]) from a map's entities."""
+    """(title, [arena names], [team sizes]) from a map's entities."""
     eo, el = struct.unpack_from('<ii', bsp, 8)
     ents = [dict(re.findall(r'"([^"]*)"\s+"([^"]*)"', e))
             for e in re.findall(r'\{([^{}]*)\}', bsp[eo:eo + el].decode('latin1'))]
@@ -65,7 +74,13 @@ def map_info(bsp):
             a = int(e.get('arena', '0') or 0)
             if 1 <= a <= count:
                 names[a - 1] = clean(e['message'])[:31]
-    return clean(world.get('message', '')), names
+    spawns = [0] * count
+    for e in ents:
+        if e.get('classname') == 'info_player_deathmatch':
+            a = int(e.get('arena', '0') or 0)
+            if 1 <= a <= count:
+                spawns[a - 1] += 1
+    return clean(world.get('message', '')), names, [team_size(n) for n in spawns]
 
 
 def build_aas(bspc, bsps, jobs):
@@ -174,8 +189,8 @@ def main():
                     add(name, data)
                     if low.startswith('maps/') and low.endswith('.bsp'):
                         m = os.path.basename(name)[:-4]
-                        title, names = map_info(data)
-                        arenas.append((m, title or m, names))
+                        title, names, sizes = map_info(data)
+                        arenas.append((m, title or m, names, sizes))
 
         for m, data in sorted(aas.items()):
             add(f'maps/{m}.aas', data)
@@ -184,11 +199,13 @@ def main():
             print(f'note: no bot navigation for {", ".join(missing)}; bots stand still there'
                   + ('' if args.bspc else ' (run with --bspc to build it)'))
 
-        # "arenas" and "arena<n>" name the arenas for Skirmish's "Start In"
+        # "arenas" and "arena<n>" name the arenas for Skirmish's "Start In";
+        # "teamsize<n>" says how many bots it adds
         arena_file = ''
-        for m, t, names in sorted(arenas):
+        for m, t, names, sizes in sorted(arenas):
             arena_file += f'{{\nmap "{m}"\nlongname "{t}"\ntype "ra3"\narenas "{len(names)}"\n'
             arena_file += ''.join(f'arena{i} "{n}"\n' for i, n in enumerate(names, 1))
+            arena_file += ''.join(f'teamsize{i} "{n}"\n' for i, n in enumerate(sizes, 1))
             arena_file += '}\n\n'
         add('scripts/rocketarena.arena', arena_file.encode('latin1'))
 

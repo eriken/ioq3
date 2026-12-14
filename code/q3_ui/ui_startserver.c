@@ -742,6 +742,77 @@ static qboolean BotAlreadySelected( const char *checkName ) {
 
 /*
 =================
+ServerOptions_ArenaTeamSize
+
+Rocket Arena: players per side in the arena picked under "Start In", as
+the map pack lists it (1 if it doesn't).
+=================
+*/
+static int ServerOptions_ArenaTeamSize( void ) {
+	const char	*info;
+
+	info = UI_GetArenaInfoByNumber( s_startserver.maplist[ s_startserver.currentmap ]);
+	return (int)Com_Clamp( 1, 4, atoi( Info_ValueForKey( info,
+		va( "teamsize%i", s_serveroptions.startArena.curvalue + 1 ) ) ) );
+}
+
+
+/*
+=================
+ServerOptions_RocketArenaBots
+
+Rocket Arena: bots for two full sides in the arena picked under "Start In",
+counting the human; one-on-one arenas get three, so opponents rotate. Bots
+already listed stay, new ones are picked at random. Runs again when
+"Start In" changes.
+=================
+*/
+static void ServerOptions_RocketArenaBots( void ) {
+	static qboolean	seeded;
+	const char		*name;
+	int				teamSize, want, have, numBots, n, tries;
+
+	if( !seeded ) {
+		srand( trap_Milliseconds() );
+		seeded = qtrue;
+	}
+
+	teamSize = ServerOptions_ArenaTeamSize();
+	want = teamSize == 1 ? 3 : teamSize * 2 - 1;
+
+	// keep the first bots listed, up to the count; open the other slots
+	have = 0;
+	for( n = 1; n < PLAYER_SLOTS; n++ ) {
+		if( s_serveroptions.playerType[n].curvalue != 1 ) {
+			continue;
+		}
+		if( have < want && s_serveroptions.playerNameBuffers[n][0]
+			&& strcmp( s_serveroptions.playerNameBuffers[n], "--------" ) ) {
+			have++;
+			continue;
+		}
+		s_serveroptions.playerType[n].curvalue = n < 8 ? 0 : 2;
+	}
+
+	// fill up with random bots nobody else has
+	numBots = UI_GetNumBots();
+	for( n = 1; n < PLAYER_SLOTS && have < want && numBots > 0; n++ ) {
+		if( s_serveroptions.playerType[n].curvalue == 1 ) {
+			continue;
+		}
+		tries = 0;
+		do {
+			name = Info_ValueForKey( UI_GetBotInfoByNumber( rand() % numBots ), "name" );
+		} while( BotAlreadySelected( name ) && ++tries < 64 );
+		Q_strncpyz( s_serveroptions.playerNameBuffers[n], name, sizeof( s_serveroptions.playerNameBuffers[n] ) );
+		s_serveroptions.playerType[n].curvalue = 1;
+		have++;
+	}
+}
+
+
+/*
+=================
 ServerOptions_Start
 =================
 */
@@ -1015,6 +1086,10 @@ static void ServerOptions_Event( void* ptr, int event ) {
 
 	case ID_STARTARENA:
 		ServerOptions_SetArenaPic();
+		if( event == QM_ACTIVATED ) {
+			ServerOptions_RocketArenaBots();
+			ServerOptions_SetPlayerItems();
+		}
 		break;
 	case ID_GO:
 		if( event != QM_ACTIVATED ) {
@@ -1099,8 +1174,14 @@ static void ServerOptions_LevelshotDraw( void *self ) {
 	UI_DrawString( x, y, s_serveroptions.mapnamebuffer, UI_CENTER|UI_SMALLFONT, color_orange );
 
 	y += SMALLCHAR_HEIGHT;
-	UI_DrawString( x, y, gametype_items[s_serveroptions.rocketarena ? GTI_ROCKETARENA :
-		gametype_remap2[s_serveroptions.gametype]], UI_CENTER|UI_SMALLFONT, color_orange );
+	if( s_serveroptions.rocketarena ) {
+		int teamSize = ServerOptions_ArenaTeamSize();
+		UI_DrawString( x, y, va( "%s %iv%i", gametype_items[GTI_ROCKETARENA], teamSize, teamSize ),
+			UI_CENTER|UI_SMALLFONT, color_orange );
+	} else {
+		UI_DrawString( x, y, gametype_items[gametype_remap2[s_serveroptions.gametype]],
+			UI_CENTER|UI_SMALLFONT, color_orange );
+	}
 }
 
 
@@ -1112,6 +1193,11 @@ static void ServerOptions_InitBotNames( void ) {
 	char		*p;
 	char		*bot;
 	char		bots[MAX_INFO_STRING];
+
+	if( s_serveroptions.rocketarena ) {
+		ServerOptions_RocketArenaBots();
+		return;
+	}
 
 	if( s_serveroptions.gametype >= GT_TEAM ) {
 		Q_strncpyz( s_serveroptions.playerNameBuffers[1], "grunt", 16 );

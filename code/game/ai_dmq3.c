@@ -2779,6 +2779,8 @@ int BotSameTeam(bot_state_t *bs, int entnum) {
 	if (gametype >= GT_TEAM) {
 		if (level.clients[bs->client].sess.sessionTeam == level.clients[entnum].sess.sessionTeam) return qtrue;
 	}
+	//RA3: sides in team rounds
+	if (RA3_Teammates(bs->client, entnum)) return qtrue;
 
 	return qfalse;
 }

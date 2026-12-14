@@ -2,9 +2,17 @@
 
 Rocket Arena is a Skirmish game type: pick it under Game Type and the map
 list shows Rocket Arena 3's maps. Each map holds several arenas; in each,
-two players fight with a full loadout, the winner stays and the loser goes
-to the back of the queue. In a match, `\arena` lists the arenas and
+two sides fight with a full loadout, the winning side stays and the losers
+go to the back of the queue. In a match, `\arena` lists the arenas and
 `\arena <n>` moves you to one; bots follow you.
+
+Sides grow with the arena, judged by its spawn points: 1v1 up to 7, 2v2 up
+to 15, 3v3 up to 29, 4v4 above that. With fewer players, sides shrink to
+fit. In team rounds the sides wear red and blue skins and can't hurt each
+other. Skirmish adds random bots for the arena picked under "Start In":
+enough for two full sides, or three in a 1v1 arena so opponents rotate.
+Older map packs lack the team sizes Skirmish reads; run the script again
+to add them.
 
 The maps come from the Rocket Arena 3 mod, which isn't ours to share. To
 play, install RA3 1.80 (`ra3180.zip`) into `arena/` in your Quake 3 folder

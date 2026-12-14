@@ -781,6 +781,26 @@ void ClientUserinfoChanged( int clientNum ) {
 		Q_strncpyz( headModel, Info_ValueForKey (userinfo, "headmodel"), sizeof( headModel ) );
 	}
 
+	// Rocket Arena team rounds: red and blue skins tell the sides apart
+	{
+		const char *skin = RA3_TeamSkin( clientNum );
+
+		if ( skin ) {
+			char *p;
+
+			if ( ( p = strchr( model, '/' ) ) != NULL ) {
+				*p = 0;
+			}
+			Q_strcat( model, sizeof( model ), va( "/%s", skin ) );
+			if ( ( p = strchr( headModel, '/' ) ) != NULL ) {
+				*p = 0;
+			}
+			if ( headModel[0] ) {
+				Q_strcat( headModel, sizeof( headModel ), va( "/%s", skin ) );
+			}
+		}
+	}
+
 /*	NOTE: all client side now
 
 	// team
