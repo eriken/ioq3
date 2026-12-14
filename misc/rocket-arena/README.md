@@ -2,7 +2,7 @@
 
 Rocket Arena is a Skirmish game type: pick it under Game Type and the map
 list shows Rocket Arena 3's maps. Each map holds several arenas; in each,
-two sides fight with a full loadout, the winning side stays and the losers
+two sides fight with a full loadout (rocket launcher up), the winning side stays and the losers
 go to the back of the queue. During each round's countdown, fighters can
 move but weapons don't fire; bots hold their spot, face their opponent
 and ready a weapon for the range until "FIGHT!", then hunt down the other

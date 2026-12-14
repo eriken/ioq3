@@ -1252,6 +1252,10 @@ void ClientSpawn(gentity_t *ent) {
 					break;
 				}
 			}
+			// Rocket Arena fighters start with the rocket launcher up
+			if ( RA3_Active() && ( client->ps.stats[STAT_WEAPONS] & ( 1 << WP_ROCKET_LAUNCHER ) ) ) {
+				client->ps.weapon = WP_ROCKET_LAUNCHER;
+			}
 			// positively link the client, even if the command times are weird
 			VectorCopy(ent->client->ps.origin, ent->r.currentOrigin);
 
