@@ -64,7 +64,7 @@ struct LauncherView: View {
         .padding(.top, 20)
     }
 
-    // MARK: Right: data, game and Play
+    // MARK: Right: data and Play
 
     @ViewBuilder
     private var controls: some View {
@@ -87,20 +87,6 @@ struct LauncherView: View {
             sectionTitle("GAME DATA")
             dataPanel
                 .padding(.top, 8)
-
-            if launcher.data.hasTeamArena {
-                sectionTitle("GAME")
-                    .padding(.top, 20)
-                HStack(spacing: 10) {
-                    ForEach(Game.allCases) { game in
-                        GameCard(game: game, selected: launcher.game == game) {
-                            launcher.game = game
-                        }
-                    }
-                }
-                .disabled(launcher.phase != .idle)
-                .padding(.top, 8)
-            }
 
             Button(action: { launcher.play() }) {
                 Text(playTitle)
@@ -202,45 +188,5 @@ struct LauncherView: View {
         case .incomplete: return .yellow
         case .missing: return launcher.data.folder == nil ? .white.opacity(0.5) : .red
         }
-    }
-}
-
-/// One of the two games, as a selectable card.
-struct GameCard: View {
-    let game: Game
-    let selected: Bool
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            HStack(spacing: 10) {
-                Image(systemName: selected ? "largecircle.fill.circle" : "circle")
-                    .font(.system(size: 14))
-                    .foregroundColor(selected ? Color.ember : .white.opacity(0.35))
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(game.title.uppercased())
-                        .font(.heading(17))
-                        .tracking(1)
-                        .foregroundColor(selected ? .white : .white.opacity(0.55))
-                    Text(game.rawValue)
-                        .font(.system(size: 10, design: .monospaced))
-                        .foregroundColor(.white.opacity(0.35))
-                }
-                Spacer(minLength: 0)
-            }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 10)
-            .frame(maxWidth: .infinity)
-            .background(
-                RoundedRectangle(cornerRadius: 8)
-                    .fill(Color.black.opacity(selected ? 0.6 : 0.4))
-                    .overlay(RoundedRectangle(cornerRadius: 8)
-                                .stroke(selected ? Color.ember.opacity(0.85) : Color.brass.opacity(0.2),
-                                        lineWidth: selected ? 1.5 : 1))
-                    .shadow(color: selected ? Color.emberGlow.opacity(0.45) : .clear, radius: 10)
-            )
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(PlainButtonStyle())
     }
 }

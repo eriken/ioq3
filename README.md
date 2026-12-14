@@ -42,9 +42,13 @@ for Windows, Linux or other systems, use
   and no startup stall waiting on the microphone permission prompt (voice
   capture is off until you turn it on).
 * **A launcher.** `ioquake3.app` opens a small launcher that imports the game
-  data from your GOG or Steam copy and lets you choose _Quake III Arena_ or
-  _Team Arena_. The game, the
+  data from your GOG or Steam copy and starts the game. The game, the
   dedicated server and the game code all live inside the one app.
+* **One game, no mods.** When _Team Arena_ is installed, its maps, game types
+  (One Flag CTF, Overload, Harvester) and bots are part of the base game, in
+  Skirmish and in a bonus tier of the single player ladder. Rocket Arena's
+  game mode is built in too. Mods aren't supported: there's no Mods menu, and `fs_game`
+  is ignored.
 * **A leaner menu.** Options that only applied to OpenGL or other platforms
   are removed. The game skips the intro movies, starts at the main menu and
   quits without the credits screens.
@@ -131,8 +135,8 @@ unsigned DMG until it adds its own. The same document covers setting them up.
 ## More documentation
 
 * [ioquake3's README](https://github.com/ioquake/ioq3#readme): the full list
-  of cvars and commands, and notes on mods, standalone games and the QVM tools.
-  Almost all of it applies here too.
+  of cvars and commands, and notes on standalone games and the QVM tools.
+  Most of it applies here too; what it says about mods doesn't.
 * `docs/vulkan-readme.md`: the Vulkan renderer and its settings.
 * `docs/voip-readme.txt`: built-in voice chat.
 * `docs/id-readme.txt`: id Software's readme from the original source release.

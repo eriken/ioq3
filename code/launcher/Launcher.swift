@@ -1,18 +1,10 @@
 import AppKit
 import Combine
 
-enum Game: String, CaseIterable, Identifiable {
+/// The game data folders. Team Arena's is loaded into the one game when present.
+enum Game: String, CaseIterable {
     case quake3 = "baseq3"
     case teamArena = "missionpack"
-
-    var id: String { rawValue }
-
-    var title: String {
-        switch self {
-        case .quake3: return "Quake III Arena"
-        case .teamArena: return "Team Arena"
-        }
-    }
 }
 
 /// What the chosen folder contains.
@@ -77,15 +69,11 @@ final class Launcher: ObservableObject {
     @Published var message: String?
     /// The setup is shown when there's no game data, or when asked for.
     @Published var showSetup = false
-    @Published var game: Game {
-        didSet { UserDefaults.standard.set(game.rawValue, forKey: Self.gameKey) }
-    }
 
     let engineURL: URL
     let engineID: String?
 
     private static let folderKey = "GameDataFolder"
-    private static let gameKey = "Game"
     private var observers: [NSObjectProtocol] = []
 
     /// The engine's default home path, which it always searches.
@@ -114,7 +102,6 @@ final class Launcher: ObservableObject {
             folder = Self.candidates.first { GameData.inspect($0).level != .missing }
         }
         data = GameData.inspect(folder)
-        game = Game(rawValue: defaults.string(forKey: Self.gameKey) ?? "") ?? .quake3
 
         watchEngine()
     }
@@ -141,9 +128,6 @@ final class Launcher: ObservableObject {
         let root = GameData.root(of: url)
         UserDefaults.standard.set(root.path, forKey: Self.folderKey)
         data = GameData.inspect(root)
-        if game == .teamArena && !data.hasTeamArena {
-            game = .quake3
-        }
     }
 
     func refresh() {
@@ -175,9 +159,6 @@ final class Launcher: ObservableObject {
         }
 
         var arguments = ["+set", "fs_datapath", folder.path]
-        if game == .teamArena && data.hasTeamArena {
-            arguments += ["+set", "fs_game", Game.teamArena.rawValue]
-        }
         // The engine ignores everything after --uri, so it goes last
         if let uri = uri {
             arguments += ["--uri", uri]

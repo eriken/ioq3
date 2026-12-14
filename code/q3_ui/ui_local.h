@@ -376,11 +376,6 @@ extern void UI_CinematicsMenu( void );
 extern void UI_CinematicsMenu_f( void );
 extern void UI_CinematicsMenu_Cache( void );
 
-//
-// ui_mods.c
-//
-extern void UI_ModsMenu( void );
-extern void UI_ModsMenu_Cache( void );
 
 //
 // ui_cdkey.c

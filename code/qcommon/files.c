@@ -3513,11 +3513,19 @@ static void FS_Startup( const char *gameName )
 	// Game data kept outside the install, e.g. a folder chosen in the launcher.
 	// Searched after fs_basepath, so game code shipped with the engine wins.
 	fs_datapath = Cvar_Get ("fs_datapath", "", CVAR_INIT|CVAR_PROTECTED );
-	fs_basegame = Cvar_Get ("fs_basegame", "", CVAR_INIT );
+	fs_basegame = Cvar_Get ("fs_basegame", "", CVAR_INIT|CVAR_ROM );
 	fs_homeconfigpath = Cvar_Get ("fs_homeconfigpath", configPath, CVAR_INIT|CVAR_PROTECTED );
 	fs_homedatapath = Cvar_Get ("fs_homedatapath", dataPath, CVAR_INIT|CVAR_PROTECTED );
 	fs_homestatepath = Cvar_Get ("fs_homestatepath", statePath, CVAR_INIT|CVAR_PROTECTED );
-	fs_gamedirvar = Cvar_Get ("fs_game", "", CVAR_INIT|CVAR_SYSTEMINFO );
+	fs_gamedirvar = Cvar_Get ("fs_game", "", CVAR_INIT|CVAR_SYSTEMINFO|CVAR_ROM );
+
+	// One game: no mods. What they added, Team Arena and Rocket Arena among
+	// them, is part of the base game, so fs_game and fs_basegame stay empty.
+	if ( fs_gamedirvar->string[0] || fs_basegame->string[0] ) {
+		Com_Printf( S_COLOR_YELLOW "Mods are not supported; ignoring fs_game and fs_basegame.\n" );
+		Cvar_ForceReset( "fs_game" );
+		Cvar_ForceReset( "fs_basegame" );
+	}
 
 	fs_apppath = Cvar_Get ("fs_apppath", Sys_DefaultAppPath(), CVAR_INIT|CVAR_PROTECTED );
 

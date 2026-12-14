@@ -108,7 +108,6 @@ include(server)
 include(renderer_vulkan)
 include(client)
 include(basegame)
-include(missionpack)
 include(launcher)
 
 include(post_configure)

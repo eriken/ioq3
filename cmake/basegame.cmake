@@ -90,7 +90,6 @@ set(UI_SOURCES
     ${SOURCE_DIR}/q3_ui/ui_loadconfig.c
     ${SOURCE_DIR}/q3_ui/ui_menu.c
     ${SOURCE_DIR}/q3_ui/ui_mfield.c
-    ${SOURCE_DIR}/q3_ui/ui_mods.c
     ${SOURCE_DIR}/q3_ui/ui_options.c
     ${SOURCE_DIR}/q3_ui/ui_playermodel.c
     ${SOURCE_DIR}/q3_ui/ui_players.c
