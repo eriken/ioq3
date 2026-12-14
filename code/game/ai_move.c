@@ -631,6 +631,13 @@ qboolean BotMovePlayer(bot_state_t *bs, bot_moveresult_t *moveresult)
 	else if (BotSameTeam(bs, ent))
 		return BotMoveTeammate(bs, ent);
 
+	// A goal chosen when the player was an enemy can outlive that for a few
+	// frames: they became a spectator (Rocket Arena puts losers in line as
+	// spectators) or, in Rocket Arena, the round stopped.  Wait for the next
+	// goal selection in place.
+	if (EntityTeam(ent) == TEAM_SPECTATOR || RA3_Active())
+		return qtrue;
+
 #ifdef DEBUG_AI
 	// This can only happen if a bot accidently chooses a spectator as a goal
 	BotAI_Print(PRT_WARNING, "Bot %s (client %i) selected spectator %s (client %i) as a goal.\n",
@@ -676,7 +683,10 @@ void BotMoveSelect(bot_state_t *bs, bot_moveresult_t *moveresult)
 	// If the bot has no real goal, no movement is necessary
 	//
 	// NOTE: The bot can still dodge
-	if (!bs->goal.areanum)
+	//
+	// NOTE: In Rocket Arena, a bot holding for the round ignores its goal,
+	// which can lag a few frames behind (goals aren't chosen in mid-air)
+	if (!bs->goal.areanum || RA3_BotHold(bs->client))
 	{
 		bs->dodge_chance = 1.0;
 		return;
