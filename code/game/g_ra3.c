@@ -643,6 +643,7 @@ void RA3_ClientBegun( gentity_t *ent ) {
 static void MoveToArena( gentity_t *ent, int a );
 static void ToggleSitOut( gentity_t *ent );
 static void UpdateQueue( void );
+static void HoldFire( void );
 
 static qboolean HumanInArena( int a ) {
 	int i;
@@ -1090,6 +1091,26 @@ static void ToggleSitOut( gentity_t *ent ) {
 	}
 }
 
+// Nobody fires during the countdown: fighters can move into place, but a
+// shot would only look like the fight had started. Bots aim, but can't fire.
+static void HoldFire( void ) {
+	int i, a;
+
+	for ( i = 0; i < level.maxclients; i++ ) {
+		gclient_t *cl = &level.clients[i];
+
+		if ( cl->pers.connected != CON_CONNECTED ) {
+			continue;
+		}
+		a = cl->pers.arena;
+		if ( a >= 1 && arenas[a].state == AS_COUNTDOWN && FighterSide( a, i ) >= 0 ) {
+			cl->ps.pm_flags |= PMF_HOLD_FIRE;
+		} else {
+			cl->ps.pm_flags &= ~PMF_HOLD_FIRE;
+		}
+	}
+}
+
 // Arena names and player counts for the arena menu, sent when they change.
 static void UpdateArenaInfo( void ) {
 	static char	last[MAX_STRING_CHARS];
@@ -1118,6 +1139,7 @@ void RA3_RunFrame( void ) {
 		RunArena( a );
 	}
 	UpdateQueue();
+	HoldFire();
 	UpdateArenaInfo();
 }
 
