@@ -544,9 +544,20 @@ static void PrintArenas( gentity_t *ent ) {
 ================
 BotArena
 
-Bots can't use the menus: they go where a human is playing, else arena 1.
+Bots can't use the menus: they go where a human is playing, else to the
+arena Skirmish picked (g_arenaStart), else arena 1. Bots usually begin
+before the human has finished loading, so the fallback is what counts.
 ================
 */
+static int StartArena( void ) {
+	int a = trap_Cvar_VariableIntegerValue( "g_arenaStart" );
+
+	if ( a < 1 || a > numArenas ) {
+		a = 1;
+	}
+	return a;
+}
+
 static int BotArena( void ) {
 	int i;
 
@@ -557,7 +568,7 @@ static int BotArena( void ) {
 			return cl->pers.arena;
 		}
 	}
-	return 1;
+	return StartArena();
 }
 
 // A client that leaves an arena, or a new one reusing its slot, is no
@@ -592,10 +603,7 @@ void RA3_ClientBegin( gentity_t *ent ) {
 		ent->client->pers.arena = BotArena();
 	} else {
 		// Skirmish's "Start in" choice
-		ent->client->pers.arena = trap_Cvar_VariableIntegerValue( "g_arenaStart" );
-		if ( ent->client->pers.arena < 1 || ent->client->pers.arena > numArenas ) {
-			ent->client->pers.arena = 1;
-		}
+		ent->client->pers.arena = StartArena();
 	}
 	ent->client->pers.arenaQueueTime = level.time;
 	ent->client->sess.sessionTeam = TEAM_SPECTATOR;
