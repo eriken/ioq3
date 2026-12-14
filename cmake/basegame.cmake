@@ -36,13 +36,44 @@ set(CGAME_QVM_SOURCES ${SOURCE_DIR}/cgame/cg_syscalls.asm)
 
 set(GAME_SOURCES
     ${SOURCE_DIR}/game/g_main.c
+    ${SOURCE_DIR}/game/ai_accuracy.c
+    ${SOURCE_DIR}/game/ai_action.c
+    ${SOURCE_DIR}/game/ai_aim.c
+    ${SOURCE_DIR}/game/ai_attack.c
+    ${SOURCE_DIR}/game/ai_aware.c
     ${SOURCE_DIR}/game/ai_chat.c
+    ${SOURCE_DIR}/game/ai_client.c
     ${SOURCE_DIR}/game/ai_cmd.c
+    ${SOURCE_DIR}/game/ai_command.c
     ${SOURCE_DIR}/game/ai_dmnet.c
     ${SOURCE_DIR}/game/ai_dmq3.c
+    ${SOURCE_DIR}/game/ai_dodge.c
+    ${SOURCE_DIR}/game/ai_entity.c
+    ${SOURCE_DIR}/game/ai_goal.c
+    ${SOURCE_DIR}/game/ai_item.c
+    ${SOURCE_DIR}/game/ai_level.c
+    ${SOURCE_DIR}/game/ai_lib.c
     ${SOURCE_DIR}/game/ai_main.c
+    ${SOURCE_DIR}/game/ai_maingoal.c
+    ${SOURCE_DIR}/game/ai_motion.c
+    ${SOURCE_DIR}/game/ai_move.c
+    ${SOURCE_DIR}/game/ai_order.c
+    ${SOURCE_DIR}/game/ai_path.c
+    ${SOURCE_DIR}/game/ai_pickup.c
+    ${SOURCE_DIR}/game/ai_predict.c
+    ${SOURCE_DIR}/game/ai_region.c
+    ${SOURCE_DIR}/game/ai_resource.c
+    ${SOURCE_DIR}/game/ai_scan.c
+    ${SOURCE_DIR}/game/ai_self.c
+    ${SOURCE_DIR}/game/ai_subteam.c
     ${SOURCE_DIR}/game/ai_team.c
+    ${SOURCE_DIR}/game/ai_use.c
+    ${SOURCE_DIR}/game/ai_vars.c
     ${SOURCE_DIR}/game/ai_vcmd.c
+    ${SOURCE_DIR}/game/ai_view.c
+    ${SOURCE_DIR}/game/ai_visible.c
+    ${SOURCE_DIR}/game/ai_waypoint.c
+    ${SOURCE_DIR}/game/ai_weapon.c
     ${SOURCE_DIR}/game/bg_misc.c
     ${SOURCE_DIR}/game/bg_pmove.c
     ${SOURCE_DIR}/game/bg_slidemove.c

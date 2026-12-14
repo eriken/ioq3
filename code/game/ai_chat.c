@@ -1,1206 +1,1205 @@
-/*
-===========================================================================
-Copyright (C) 1999-2005 Id Software, Inc.
-
-This file is part of Quake III Arena source code.
-
-Quake III Arena source code is free software; you can redistribute it
-and/or modify it under the terms of the GNU General Public License as
-published by the Free Software Foundation; either version 2 of the License,
-or (at your option) any later version.
-
-Quake III Arena source code is distributed in the hope that it will be
-useful, but WITHOUT ANY WARRANTY; without even the implied warranty of
-MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-GNU General Public License for more details.
-
-You should have received a copy of the GNU General Public License
-along with Quake III Arena source code; if not, write to the Free Software
-Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
-===========================================================================
-*/
-//
+// Some portions Copyright (C) 1999-2000 Id Software, Inc.
+// All other portions Copyright (C) 2002-2007 Ted Vessenes
 
 /*****************************************************************************
- * name:		ai_chat.c
+ * ai_chat.c
  *
- * desc:		Quake3 bot AI
- *
- * $Archive: /MissionPack/code/game/ai_chat.c $
- *
+ * Functions that the bot uses to chat with other players
  *****************************************************************************/
 
-#include "g_local.h"
-#include "../botlib/botlib.h"
-#include "../botlib/be_aas.h"
-#include "../botlib/be_ea.h"
-#include "../botlib/be_ai_char.h"
-#include "../botlib/be_ai_chat.h"
-#include "../botlib/be_ai_gen.h"
-#include "../botlib/be_ai_goal.h"
-#include "../botlib/be_ai_move.h"
-#include "../botlib/be_ai_weap.h"
-//
 #include "ai_main.h"
-#include "ai_dmq3.h"
+#include "ai_vars.h"
 #include "ai_chat.h"
-#include "ai_cmd.h"
-#include "ai_dmnet.h"
-//
-#include "chars.h"				//characteristics
-#include "inv.h"				//indexes into the inventory
-#include "syn.h"				//synonyms
-#include "match.h"				//string matching types and vars
 
-// for the voice chats
-#ifdef MISSIONPACK
-#include "../../ui/menudef.h"
-#endif
+#include "ai_client.h"
+#include "ai_command.h"
+#include "ai_entity.h"
+#include "ai_level.h"
+#include "ai_self.h"
+#include "ai_weapon.h"
+
 
 #define TIME_BETWEENCHATTING	25
 
 
 /*
-==================
-BotNumActivePlayers
-==================
+===========
+BotChatTime
+===========
 */
-int BotNumActivePlayers(void) {
-	int i, num;
-	char buf[MAX_INFO_STRING];
-
-	num = 0;
-	for (i = 0; i < level.maxclients; i++) {
-		trap_GetConfigstring(CS_PLAYERS+i, buf, sizeof(buf));
-		//if no config string or no name
-		if (!strlen(buf) || !strlen(Info_ValueForKey(buf, "n"))) continue;
-		//skip spectators
-		if (atoi(Info_ValueForKey(buf, "t")) == TEAM_SPECTATOR) continue;
-		//
-		num++;
-	}
-	return num;
+float BotChatTime(bot_state_t *bs)
+{
+	return 2.0 / (bs->settings.skill ? (float)bs->settings.skill : 1.0);
 }
 
 /*
-==================
-BotIsFirstInRankings
-==================
+===============
+Bot_InitialChat
+===============
 */
-int BotIsFirstInRankings(bot_state_t *bs) {
-	int i, score;
-	char buf[MAX_INFO_STRING];
-	playerState_t ps;
+void QDECL Bot_InitialChat(bot_state_t *bs, char *type, ...)
+{
+	int		i, mcontext;
+	va_list	ap;
+	char	*p;
+	char	*vars[MAX_MATCHVARIABLES];
 
-	score = bs->cur_ps.persistant[PERS_SCORE];
-	for (i = 0; i < level.maxclients; i++) {
-		trap_GetConfigstring(CS_PLAYERS+i, buf, sizeof(buf));
-		//if no config string or no name
-		if (!strlen(buf) || !strlen(Info_ValueForKey(buf, "n"))) continue;
-		//skip spectators
-		if (atoi(Info_ValueForKey(buf, "t")) == TEAM_SPECTATOR) continue;
-		//
-		if (BotAI_GetClientState(i, &ps) && score < ps.persistant[PERS_SCORE]) return qfalse;
+	memset(vars, 0, sizeof(vars));
+	va_start(ap, type);
+	p = va_arg(ap, char *);
+	for (i = 0; i < MAX_MATCHVARIABLES; i++)
+	{
+		if( !p )
+			break;
+		vars[i] = p;
+		p = va_arg(ap, char *);
 	}
-	return qtrue;
+	va_end(ap);
+
+	mcontext = BotSynonymContext(bs);
+
+	trap_BotInitialChat( bs->cs, type, mcontext, vars[0], vars[1], vars[2], vars[3], vars[4], vars[5], vars[6], vars[7] );
 }
 
 /*
-==================
-BotIsLastInRankings
-==================
+=================
+Bot_SetupChatInfo
+=================
 */
-int BotIsLastInRankings(bot_state_t *bs) {
-	int i, score;
-	char buf[MAX_INFO_STRING];
-	playerState_t ps;
+void Bot_SetupChatInfo(bot_state_t *bs, float delay, int style, int client)
+{
+	// Remember the time of the last known chat the server will process
+	bs->last_chat_time = bs->command_time;
 
-	score = bs->cur_ps.persistant[PERS_SCORE];
-	for (i = 0; i < level.maxclients; i++) {
-		trap_GetConfigstring(CS_PLAYERS+i, buf, sizeof(buf));
-		//if no config string or no name
-		if (!strlen(buf) || !strlen(Info_ValueForKey(buf, "n"))) continue;
-		//skip spectators
-		if (atoi(Info_ValueForKey(buf, "t")) == TEAM_SPECTATOR) continue;
-		//
-		if (BotAI_GetClientState(i, &ps) && score > ps.persistant[PERS_SCORE]) return qfalse;
+	// Cache delayed messages for later ...
+	if (delay > 0)
+	{
+		bs->chat_style = style;
+		bs->chat_client = client;
+		bs->chat_time = bs->command_time + delay;
 	}
-	return qtrue;
-}
 
-/*
-==================
-BotFirstClientInRankings
-==================
-*/
-char *BotFirstClientInRankings(void) {
-	int i, bestscore, bestclient;
-	char buf[MAX_INFO_STRING];
-	static char name[32];
-	playerState_t ps;
-
-	bestscore = -999999;
-	bestclient = 0;
-	for (i = 0; i < level.maxclients; i++) {
-		trap_GetConfigstring(CS_PLAYERS+i, buf, sizeof(buf));
-		//if no config string or no name
-		if (!strlen(buf) || !strlen(Info_ValueForKey(buf, "n"))) continue;
-		//skip spectators
-		if (atoi(Info_ValueForKey(buf, "t")) == TEAM_SPECTATOR) continue;
-		//
-		if (BotAI_GetClientState(i, &ps) && ps.persistant[PERS_SCORE] > bestscore) {
-			bestscore = ps.persistant[PERS_SCORE];
-			bestclient = i;
-		}
-	}
-	EasyClientName(bestclient, name, 32);
-	return name;
-}
-
-/*
-==================
-BotLastClientInRankings
-==================
-*/
-char *BotLastClientInRankings(void) {
-	int i, worstscore, bestclient;
-	char buf[MAX_INFO_STRING];
-	static char name[32];
-	playerState_t ps;
-
-	worstscore = 999999;
-	bestclient = 0;
-	for (i = 0; i < level.maxclients; i++) {
-		trap_GetConfigstring(CS_PLAYERS+i, buf, sizeof(buf));
-		//if no config string or no name
-		if (!strlen(buf) || !strlen(Info_ValueForKey(buf, "n"))) continue;
-		//skip spectators
-		if (atoi(Info_ValueForKey(buf, "t")) == TEAM_SPECTATOR) continue;
-		//
-		if (BotAI_GetClientState(i, &ps) && ps.persistant[PERS_SCORE] < worstscore) {
-			worstscore = ps.persistant[PERS_SCORE];
-			bestclient = i;
-		}
-	}
-	EasyClientName(bestclient, name, 32);
-	return name;
-}
-
-/*
-==================
-BotRandomOpponentName
-==================
-*/
-char *BotRandomOpponentName(bot_state_t *bs) {
-	int i, count;
-	char buf[MAX_INFO_STRING];
-	int opponents[MAX_CLIENTS], numopponents;
-	static char name[32];
-
-	numopponents = 0;
-	opponents[0] = 0;
-	for (i = 0; i < level.maxclients; i++) {
-		if (i == bs->client) continue;
-		//
-		trap_GetConfigstring(CS_PLAYERS+i, buf, sizeof(buf));
-		//if no config string or no name
-		if (!strlen(buf) || !strlen(Info_ValueForKey(buf, "n"))) continue;
-		//skip spectators
-		if (atoi(Info_ValueForKey(buf, "t")) == TEAM_SPECTATOR) continue;
-		//skip team mates
-		if (BotSameTeam(bs, i)) continue;
-		//
-		opponents[numopponents] = i;
-		numopponents++;
-	}
-	count = random() * numopponents;
-	for (i = 0; i < numopponents; i++) {
-		count--;
-		if (count <= 0) {
-			EasyClientName(opponents[i], name, sizeof(name));
-			return name;
-		}
-	}
-	EasyClientName(opponents[0], name, sizeof(name));
-	return name;
-}
-
-/*
-==================
-BotMapTitle
-==================
-*/
-
-char *BotMapTitle(void) {
-	char info[1024];
-	static char mapname[128];
-
-	trap_GetServerinfo(info, sizeof(info));
-
-	Q_strncpyz(mapname, Info_ValueForKey( info, "mapname" ), sizeof(mapname));
-
-	return mapname;
-}
-
-
-/*
-==================
-BotWeaponNameForMeansOfDeath
-==================
-*/
-
-char *BotWeaponNameForMeansOfDeath(int mod) {
-	switch(mod) {
-		case MOD_SHOTGUN: return "Shotgun";
-		case MOD_GAUNTLET: return "Gauntlet";
-		case MOD_MACHINEGUN: return "Machinegun";
-		case MOD_GRENADE:
-		case MOD_GRENADE_SPLASH: return "Grenade Launcher";
-		case MOD_ROCKET:
-		case MOD_ROCKET_SPLASH: return "Rocket Launcher";
-		case MOD_PLASMA:
-		case MOD_PLASMA_SPLASH: return "Plasmagun";
-		case MOD_RAILGUN: return "Railgun";
-		case MOD_LIGHTNING: return "Lightning Gun";
-		case MOD_BFG:
-		case MOD_BFG_SPLASH: return "BFG10K";
-#ifdef TEAMARENA
-		case MOD_NAIL: return "Nailgun";
-		case MOD_CHAINGUN: return "Chaingun";
-		case MOD_PROXIMITY_MINE: return "Proximity Launcher";
-		case MOD_KAMIKAZE: return "Kamikaze";
-		case MOD_JUICED: return "Prox mine";
-#endif
-		case MOD_GRAPPLE: return "Grapple";
-		default: return "[unknown weapon]";
+	// ... Send non-delayed messages immediately
+	else
+	{
+		trap_BotEnterChat(bs->cs, client, style);
 	}
 }
 
 /*
-==================
+===================
 BotRandomWeaponName
-==================
+===================
 */
-char *BotRandomWeaponName(void) {
-	int rnd;
+char *BotRandomWeaponName(void)
+{
+	int weapon;
 
-#ifdef TEAMARENA
-	rnd = random() * 11.9;
-#else
-	rnd = random() * 8.9;
-#endif
-	switch(rnd) {
-		case 0: return "Gauntlet";
-		case 1: return "Shotgun";
-		case 2: return "Machinegun";
-		case 3: return "Grenade Launcher";
-		case 4: return "Rocket Launcher";
-		case 5: return "Plasmagun";
-		case 6: return "Railgun";
-		case 7: return "Lightning Gun";
-#ifdef TEAMARENA
-		case 8: return "Nailgun";
-		case 9: return "Chaingun";
-		case 10: return "Proximity Launcher";
-#endif
-		default: return "BFG10K";
-	}
+	// Select a random weapon.  The -1 and +1 parts make sure 0 is never
+	// selected, which is WP_NONE.
+	weapon = (rand() % (WP_NUM_WEAPONS-1)) + 1;
+
+	if (weapon == WP_GRAPPLING_HOOK)
+		weapon = WP_BFG;
+
+	return WeaponName(weapon);
 }
 
 /*
-==================
-BotVisibleEnemies
-==================
+===================
+BotSafeChatPosition
+===================
 */
-int BotVisibleEnemies(bot_state_t *bs) {
-	float vis;
-	int i;
-	aas_entityinfo_t entinfo;
-
-	for (i = 0; i < MAX_CLIENTS; i++) {
-
-		if (i == bs->client) continue;
-		//
-		BotEntityInfo(i, &entinfo);
-		//
-		if (!entinfo.valid) continue;
-		//if the enemy isn't dead and the enemy isn't the bot self
-		if (EntityIsDead(&entinfo) || entinfo.number == bs->entitynum) continue;
-		//if the enemy is invisible and not shooting
-		if (EntityIsInvisible(&entinfo) && !EntityIsShooting(&entinfo)) {
-			continue;
-		}
-		//if on the same team
-		if (BotSameTeam(bs, i)) continue;
-		//check if the enemy is visible
-		vis = BotEntityVisible(bs->entitynum, bs->eye, bs->viewangles, 360, i);
-		if (vis > 0) return qtrue;
-	}
-	return qfalse;
-}
-
-/*
-==================
-BotValidChatPosition
-==================
-*/
-int BotValidChatPosition(bot_state_t *bs) {
+qboolean BotSafeChatPosition(bot_state_t *bs)
+{
 	vec3_t point, start, end, mins, maxs;
-	bsp_trace_t trace;
+	trace_t trace;
 
-	//if the bot is dead all positions are valid
-	if (BotIsDead(bs)) return qtrue;
-	//never start chatting with a powerup
-	if (bs->inventory[INVENTORY_QUAD] ||
-		bs->inventory[INVENTORY_ENVIRONMENTSUIT] ||
-		bs->inventory[INVENTORY_HASTE] ||
-		bs->inventory[INVENTORY_INVISIBILITY] ||
-		bs->inventory[INVENTORY_REGEN] ||
-		bs->inventory[INVENTORY_FLIGHT]) return qfalse;
-	//must be on the ground
-	//if (bs->cur_ps.groundEntityNum != ENTITYNUM_NONE) return qfalse;
-	//do not chat if in lava or slime
-	VectorCopy(bs->origin, point);
+	// If the bot is dead all positions are valid
+	if (BotIsDead(bs))
+		return qtrue;
+
+	// Never start chatting with a powerup
+	if (bs->ps->powerups[PW_QUAD] ||
+		bs->ps->powerups[PW_HASTE] ||
+		bs->ps->powerups[PW_INVIS] ||
+		bs->ps->powerups[PW_REGEN] ||
+		bs->ps->powerups[PW_FLIGHT] ||
+		bs->ps->powerups[PW_BATTLESUIT])
+		return qfalse;
+
+	// Do not chat if under water
+	if (bs->now.water_level >= 2)
+		return qfalse;
+
+	// Do not chat if in lava or slime
+	VectorCopy(bs->now.origin, point);
 	point[2] -= 24;
-	if (trap_PointContents(point,bs->entitynum) & (CONTENTS_LAVA|CONTENTS_SLIME)) return qfalse;
-	//do not chat if under water
-	VectorCopy(bs->origin, point);
-	point[2] += 32;
-	if (trap_PointContents(point,bs->entitynum) & MASK_WATER) return qfalse;
-	//must be standing on the world entity
-	VectorCopy(bs->origin, start);
-	VectorCopy(bs->origin, end);
+	if (trap_PointContents(point, bs->entitynum) & (CONTENTS_LAVA|CONTENTS_SLIME))
+		return qfalse;
+
+	// Must be standing on the world entity
+	VectorCopy(bs->now.origin, start);
+	VectorCopy(bs->now.origin, end);
 	start[2] += 1;
 	end[2] -= 10;
 	trap_AAS_PresenceTypeBoundingBox(PRESENCE_CROUCH, mins, maxs);
-	BotAI_Trace(&trace, start, mins, maxs, end, bs->client, MASK_SOLID);
-	if (trace.ent != ENTITYNUM_WORLD) return qfalse;
-	//the bot is in a position where it can chat
+	trap_Trace(&trace, start, mins, maxs, end, bs->client, MASK_SOLID);
+	if (trace.entityNum != ENTITYNUM_WORLD)
+		return qfalse;
+
+	// The bot is in a position where it can chat
 	return qtrue;
 }
 
 /*
-==================
-BotChat_EnterGame
-==================
-*/
-int BotChat_EnterGame(bot_state_t *bs) {
-	char name[32];
-	float rnd;
+================
+BotWillingToChat
 
-	if (bot_nochat.integer) return qfalse;
-	if (bs->lastchat_time > FloatTime() - TIME_BETWEENCHATTING) return qfalse;
-	//don't chat in teamplay
-	if (TeamPlayIsOn()) return qfalse;
-	// don't chat in tournament mode
-	if (gametype == GT_TOURNAMENT) return qfalse;
-	rnd = trap_Characteristic_BFloat(bs->character, CHARACTERISTIC_CHAT_ENTEREXITGAME, 0, 1);
-	if (!bot_fastchat.integer) {
-		if (random() > rnd) return qfalse;
-	}
-	if (BotNumActivePlayers() <= 1) return qfalse;
-	if (!BotValidChatPosition(bs)) return qfalse;
-	BotAI_BotInitialChat(bs, "game_enter",
-				EasyClientName(bs->client, name, 32),	// 0
-				BotRandomOpponentName(bs),				// 1
-				"[invalid var]",						// 2
-				"[invalid var]",						// 3
-				BotMapTitle(),							// 4
-				NULL);
-	bs->lastchat_time = FloatTime();
-	bs->chatto = CHAT_ALL;
+Returns true if it's reasonable for the bot to chat.
+================
+*/
+qboolean BotWillingToChat(bot_state_t *bs)
+{
+	// Don't chat if the server turned it off
+	if (bot_nochat.integer)
+		return qfalse;
+
+	// Don't chat too often
+	if (bs->command_time < bs->last_chat_time + TIME_BETWEENCHATTING)
+		return qfalse;
+
+	// Don't chat again if already talking
+	if (bs->chat_time)
+		return qfalse;
+
+	// Never chat in tournament mode
+	if (gametype == GT_TOURNAMENT)
+		return qfalse;
+
+	// Don't chat if no one else is connected
+	if (BotIsAlone(bs))
+		return qfalse;
+
 	return qtrue;
 }
 
 /*
-==================
-BotChat_ExitGame
-==================
+================
+BotChatEnterGame
+================
 */
-int BotChat_ExitGame(bot_state_t *bs) {
-	char name[32];
-	float rnd;
+qboolean BotChatEnterGame(bot_state_t *bs)
+{
+	// Only do the enter game chat once
+	if (bs->chat_enter_game)
+		return qfalse;
+	bs->chat_enter_game = qtrue;
 
-	if (bot_nochat.integer) return qfalse;
-	if (bs->lastchat_time > FloatTime() - TIME_BETWEENCHATTING) return qfalse;
-	//don't chat in teamplay
-	if (TeamPlayIsOn()) return qfalse;
-	// don't chat in tournament mode
-	if (gametype == GT_TOURNAMENT) return qfalse;
-	rnd = trap_Characteristic_BFloat(bs->character, CHARACTERISTIC_CHAT_ENTEREXITGAME, 0, 1);
-	if (!bot_fastchat.integer) {
-		if (random() > rnd) return qfalse;
-	}
-	if (BotNumActivePlayers() <= 1) return qfalse;
-	//
-	BotAI_BotInitialChat(bs, "game_exit",
-				EasyClientName(bs->client, name, 32),	// 0
-				BotRandomOpponentName(bs),				// 1
-				"[invalid var]",						// 2
-				"[invalid var]",						// 3
-				BotMapTitle(),							// 4
-				NULL);
-	bs->lastchat_time = FloatTime();
-	bs->chatto = CHAT_ALL;
-	return qtrue;
-}
+	// Don't chat if it's been too long since the bot entered the game
+	if (bs->command_time > bs->enter_game_time + 8.0)
+		return qfalse;
 
-/*
-==================
-BotChat_StartLevel
-==================
-*/
-int BotChat_StartLevel(bot_state_t *bs) {
-	char name[32];
-	float rnd;
-
-	if (bot_nochat.integer) return qfalse;
-	if (BotIsObserver(bs)) return qfalse;
-	if (bs->lastchat_time > FloatTime() - TIME_BETWEENCHATTING) return qfalse;
-	//don't chat in teamplay
-	if (TeamPlayIsOn()) {
-#ifdef MISSIONPACK
-	    trap_EA_Command(bs->client, "vtaunt");
-#endif
-	    return qfalse;
-	}
-	// don't chat in tournament mode
-	if (gametype == GT_TOURNAMENT) return qfalse;
-	rnd = trap_Characteristic_BFloat(bs->character, CHARACTERISTIC_CHAT_STARTENDLEVEL, 0, 1);
-	if (!bot_fastchat.integer) {
-		if (random() > rnd) return qfalse;
-	}
-	if (BotNumActivePlayers() <= 1) return qfalse;
-	BotAI_BotInitialChat(bs, "level_start",
-				EasyClientName(bs->client, name, 32),	// 0
-				NULL);
-	bs->lastchat_time = FloatTime();
-	bs->chatto = CHAT_ALL;
-	return qtrue;
-}
-
-/*
-==================
-BotChat_EndLevel
-==================
-*/
-int BotChat_EndLevel(bot_state_t *bs) {
-	char name[32];
-	float rnd;
-
-	if (bot_nochat.integer) return qfalse;
-	if (BotIsObserver(bs)) return qfalse;
-	if (bs->lastchat_time > FloatTime() - TIME_BETWEENCHATTING) return qfalse;
-	// teamplay
-	if (TeamPlayIsOn()) 
+	if ( (!bot_fastchat.integer) &&
+		 (random() > trap_Characteristic_BFloat(bs->character, CHARACTERISTIC_CHAT_ENTEREXITGAME, 0, 1)) )
 	{
-#ifdef MISSIONPACK
-		if (BotIsFirstInRankings(bs)) {
-			trap_EA_Command(bs->client, "vtaunt");
-		}
-#endif
-		return qtrue;
+		return qfalse;
 	}
-	// don't chat in tournament mode
-	if (gametype == GT_TOURNAMENT) return qfalse;
-	rnd = trap_Characteristic_BFloat(bs->character, CHARACTERISTIC_CHAT_STARTENDLEVEL, 0, 1);
+
+	Bot_InitialChat(bs, "game_enter",
+					SimplifyName(EntityNameFast(bs->ent)),	// 0
+					BotRandomOpponentName(bs),				// 1
+					"[invalid var]",						// 2
+					"[invalid var]",						// 3
+					LevelMapTitle(),						// 4
+					NULL);
+
+	Bot_SetupChatInfo(bs, 0, CHAT_ALL, bs->client);
+
+	return qtrue;
+}
+
+/*
+===============
+BotChatExitGame
+===============
+*/
+void BotChatExitGame(bot_state_t *bs)
+{
+	if (!BotWillingToChat(bs))
+		return;
+
+	// Don't chat in teamplay
+	if ( game_style & GS_TEAM )
+		return;
+
 	if (!bot_fastchat.integer) {
-		if (random() > rnd) return qfalse;
+		if (random() > trap_Characteristic_BFloat(bs->character, CHARACTERISTIC_CHAT_ENTEREXITGAME, 0, 1))
+			return;
 	}
-	if (BotNumActivePlayers() <= 1) return qfalse;
-	//
-	if (BotIsFirstInRankings(bs)) {
-		BotAI_BotInitialChat(bs, "level_end_victory",
-				EasyClientName(bs->client, name, 32),	// 0
+
+	Bot_InitialChat(bs, "game_exit",
+				SimplifyName(EntityNameFast(bs->ent)),	// 0
 				BotRandomOpponentName(bs),				// 1
 				"[invalid var]",						// 2
-				BotLastClientInRankings(),				// 3
-				BotMapTitle(),							// 4
+				"[invalid var]",						// 3
+				LevelMapTitle(),						// 4
 				NULL);
+
+	Bot_SetupChatInfo(bs, 0, CHAT_ALL, bs->client);
+}
+
+/*
+======================
+BotWantsStartLevelChat
+
+Returns true if the bot decides to chat because of they are in a new level
+======================
+*/
+qboolean BotWantsStartLevelChat(bot_state_t *bs)
+{
+	// Only do start of level chat when the bot just left the intermission state
+	return (bs->ai_state == AIS_INTERMISSION);
+}
+
+/*
+=================
+BotChatStartLevel
+=================
+*/
+qboolean BotChatStartLevel(bot_state_t *bs)
+{
+	if (!BotWantsStartLevelChat(bs))
+		return qfalse;
+
+	if (!bot_fastchat.integer) {
+		if (random() > trap_Characteristic_BFloat(bs->character, CHARACTERISTIC_CHAT_STARTENDLEVEL, 0, 1))
+			return qfalse;
+	}
+
+	Bot_InitialChat(bs, "level_start",
+					SimplifyName(EntityNameFast(bs->ent)),		// 0
+					NULL);
+	Bot_SetupChatInfo(bs, BotChatTime(bs), CHAT_ALL, bs->client);
+
+	return qtrue;
+}
+
+/*
+===============
+BotChatEndLevel
+===============
+*/
+void BotChatEndLevel(bot_state_t *bs)
+{
+	if (!BotWillingToChat(bs))
+		return;
+
+	if (BotIsObserver(bs))
+		return;
+
+	// Teamplay
+	if ( game_style & GS_TEAM )
+	{
+		if (BotIsFirstInRankings(bs))
+			trap_EA_Command(bs->client, "vtaunt");
+
+		return;
+	}
+	if (!bot_fastchat.integer) {
+		if (random() > trap_Characteristic_BFloat(bs->character, CHARACTERISTIC_CHAT_STARTENDLEVEL, 0, 1))
+			return;
+	}
+
+	if (BotIsFirstInRankings(bs)) {
+		Bot_InitialChat(bs, "level_end_victory",
+						SimplifyName(EntityNameFast(bs->ent)),	// 0
+						BotRandomOpponentName(bs),				// 1
+						"[invalid var]",						// 2
+						BotLastClientInRankings(),				// 3
+						LevelMapTitle(),						// 4
+						NULL);
 	}
 	else if (BotIsLastInRankings(bs)) {
-		BotAI_BotInitialChat(bs, "level_end_lose",
-				EasyClientName(bs->client, name, 32),	// 0
-				BotRandomOpponentName(bs),				// 1
-				BotFirstClientInRankings(),				// 2
-				"[invalid var]",						// 3
-				BotMapTitle(),							// 4
-				NULL);
+		Bot_InitialChat(bs, "level_end_lose",
+						SimplifyName(EntityNameFast(bs->ent)),	// 0
+						BotRandomOpponentName(bs),				// 1
+						BotFirstClientInRankings(),				// 2
+						"[invalid var]",						// 3
+						LevelMapTitle(),						// 4
+						NULL);
 	}
 	else {
-		BotAI_BotInitialChat(bs, "level_end",
-				EasyClientName(bs->client, name, 32),	// 0
-				BotRandomOpponentName(bs),				// 1
-				BotFirstClientInRankings(),				// 2
-				BotLastClientInRankings(),				// 3
-				BotMapTitle(),							// 4
+		Bot_InitialChat(bs, "level_end",
+						SimplifyName(EntityNameFast(bs->ent)),	// 0
+						BotRandomOpponentName(bs),				// 1
+						BotFirstClientInRankings(),				// 2
+						BotLastClientInRankings(),				// 3
+						LevelMapTitle(),						// 4
 				NULL);
 	}
-	bs->lastchat_time = FloatTime();
-	bs->chatto = CHAT_ALL;
-	return qtrue;
+
+	Bot_SetupChatInfo(bs, 0, CHAT_ALL, 0);
 }
 
 /*
-==================
-BotChat_Death
-==================
+============
+BotChatDeath
+============
 */
-int BotChat_Death(bot_state_t *bs) {
-	char name[32];
-	float rnd;
+void BotChatDeath(bot_state_t *bs)
+{
+	char *name;
 
-	if (bot_nochat.integer) return qfalse;
-	if (bs->lastchat_time > FloatTime() - TIME_BETWEENCHATTING) return qfalse;
-	rnd = trap_Characteristic_BFloat(bs->character, CHARACTERISTIC_CHAT_DEATH, 0, 1);
-	// don't chat in tournament mode
-	if (gametype == GT_TOURNAMENT) return qfalse;
-	//if fast chatting is off
+	// Assume the bot won't say something
+	bs->chat_time = 0;
+
+	if (!BotWillingToChat(bs))
+		return;
+
 	if (!bot_fastchat.integer) {
-		if (random() > rnd) return qfalse;
+		if (random() > trap_Characteristic_BFloat(bs->character, CHARACTERISTIC_CHAT_DEATH, 0, 1))
+			return;
 	}
-	if (BotNumActivePlayers() <= 1) return qfalse;
-	//
-	if (bs->lastkilledby >= 0 && bs->lastkilledby < MAX_CLIENTS)
-		EasyClientName(bs->lastkilledby, name, 32);
+
+	if (bs->last_killed_by && bs->last_killed_by->client)
+		name = SimplifyName(EntityNameFast(bs->last_killed_by));
 	else
-		strcpy(name, "[world]");
-	//
-	if (TeamPlayIsOn() && BotSameTeam(bs, bs->lastkilledby)) {
-		if (bs->lastkilledby == bs->client) return qfalse;
-		BotAI_BotInitialChat(bs, "death_teammate", name, NULL);
-		bs->chatto = CHAT_TEAM;
+		name = "[world]";
+
+	if ( game_style & GS_TEAM )
+	{
+		if (BotSameTeam(bs, bs->last_killed_by))
+		{
+			if (bs->last_killed_by == bs->ent)
+				return;
+			Bot_InitialChat(bs, "death_teammate", name, NULL);
+			Bot_SetupChatInfo(bs, .5, CHAT_TEAM, 0);
+		}
+		else
+		{
+			trap_EA_Command(bs->client, "vtaunt");
+			return;
+		}
 	}
 	else
 	{
-		//teamplay
-		if (TeamPlayIsOn()) {
-#ifdef MISSIONPACK
-			trap_EA_Command(bs->client, "vtaunt");
-#endif
-			return qtrue;
-		}
-		//
-		if (bs->botdeathtype == MOD_WATER)
-			BotAI_BotInitialChat(bs, "death_drown", BotRandomOpponentName(bs), NULL);
-		else if (bs->botdeathtype == MOD_SLIME)
-			BotAI_BotInitialChat(bs, "death_slime", BotRandomOpponentName(bs), NULL);
-		else if (bs->botdeathtype == MOD_LAVA)
-			BotAI_BotInitialChat(bs, "death_lava", BotRandomOpponentName(bs), NULL);
-		else if (bs->botdeathtype == MOD_FALLING)
-			BotAI_BotInitialChat(bs, "death_cratered", BotRandomOpponentName(bs), NULL);
-		else if (bs->botsuicide || //all other suicides by own weapon
-				bs->botdeathtype == MOD_CRUSH ||
-				bs->botdeathtype == MOD_SUICIDE ||
-				bs->botdeathtype == MOD_TARGET_LASER ||
-				bs->botdeathtype == MOD_TRIGGER_HURT ||
-				bs->botdeathtype == MOD_UNKNOWN)
-			BotAI_BotInitialChat(bs, "death_suicide", BotRandomOpponentName(bs), NULL);
-		else if (bs->botdeathtype == MOD_TELEFRAG)
-			BotAI_BotInitialChat(bs, "death_telefrag", name, NULL);
+		if (bs->bot_death_type == MOD_WATER)
+			Bot_InitialChat(bs, "death_drown", BotRandomOpponentName(bs), NULL);
+		else if (bs->bot_death_type == MOD_SLIME)
+			Bot_InitialChat(bs, "death_slime", BotRandomOpponentName(bs), NULL);
+		else if (bs->bot_death_type == MOD_LAVA)
+			Bot_InitialChat(bs, "death_lava", BotRandomOpponentName(bs), NULL);
+		else if (bs->bot_death_type == MOD_FALLING)
+			Bot_InitialChat(bs, "death_cratered", BotRandomOpponentName(bs), NULL);
+		else if (bs->bot_suicide || //all other suicides by own weapon
+				bs->bot_death_type == MOD_CRUSH ||
+				bs->bot_death_type == MOD_SUICIDE ||
+				bs->bot_death_type == MOD_TARGET_LASER ||
+				bs->bot_death_type == MOD_TRIGGER_HURT ||
+				bs->bot_death_type == MOD_UNKNOWN)
+			Bot_InitialChat(bs, "death_suicide", BotRandomOpponentName(bs), NULL);
+		else if (bs->bot_death_type == MOD_TELEFRAG)
+			Bot_InitialChat(bs, "death_telefrag", name, NULL);
 #ifdef TEAMARENA
-		else if (bs->botdeathtype == MOD_KAMIKAZE && trap_BotNumInitialChats(bs->cs, "death_kamikaze"))
-			BotAI_BotInitialChat(bs, "death_kamikaze", name, NULL);
+		else if (bs->bot_death_type == MOD_KAMIKAZE && trap_BotNumInitialChats(bs->cs, "death_kamikaze"))
+			Bot_InitialChat(bs, "death_kamikaze", name, NULL);
 #endif
 		else {
-			if ((bs->botdeathtype == MOD_GAUNTLET ||
-				bs->botdeathtype == MOD_RAILGUN ||
-				bs->botdeathtype == MOD_BFG ||
-				bs->botdeathtype == MOD_BFG_SPLASH) && random() < 0.5) {
+			if ((bs->bot_death_type == MOD_GAUNTLET ||
+				bs->bot_death_type == MOD_RAILGUN ||
+				bs->bot_death_type == MOD_BFG ||
+				bs->bot_death_type == MOD_BFG_SPLASH) && random() < 0.5) {
 
-				if (bs->botdeathtype == MOD_GAUNTLET)
-					BotAI_BotInitialChat(bs, "death_gauntlet",
-							name,												// 0
-							BotWeaponNameForMeansOfDeath(bs->botdeathtype),		// 1
-							NULL);
-				else if (bs->botdeathtype == MOD_RAILGUN)
-					BotAI_BotInitialChat(bs, "death_rail",
-							name,												// 0
-							BotWeaponNameForMeansOfDeath(bs->botdeathtype),		// 1
-							NULL);
+				if (bs->bot_death_type == MOD_GAUNTLET)
+					Bot_InitialChat(bs, "death_gauntlet",
+									name,												// 0
+									WeaponNameForMeansOfDeath(bs->bot_death_type),		// 1
+									NULL);
+				else if (bs->bot_death_type == MOD_RAILGUN)
+					Bot_InitialChat(bs, "death_rail",
+									name,												// 0
+									WeaponNameForMeansOfDeath(bs->bot_death_type),		// 1
+									NULL);
 				else
-					BotAI_BotInitialChat(bs, "death_bfg",
-							name,												// 0
-							BotWeaponNameForMeansOfDeath(bs->botdeathtype),		// 1
-							NULL);
+					Bot_InitialChat(bs, "death_bfg",
+									name,												// 0
+									WeaponNameForMeansOfDeath(bs->bot_death_type),		// 1
+									NULL);
 			}
 			//choose between insult and praise
 			else if (random() < trap_Characteristic_BFloat(bs->character, CHARACTERISTIC_CHAT_INSULT, 0, 1)) {
-				BotAI_BotInitialChat(bs, "death_insult",
-							name,												// 0
-							BotWeaponNameForMeansOfDeath(bs->botdeathtype),		// 1
-							NULL);
+				Bot_InitialChat(bs, "death_insult",
+								name,												// 0
+								WeaponNameForMeansOfDeath(bs->bot_death_type),		// 1
+								NULL);
 			}
 			else {
-				BotAI_BotInitialChat(bs, "death_praise",
-							name,												// 0
-							BotWeaponNameForMeansOfDeath(bs->botdeathtype),		// 1
-							NULL);
+				Bot_InitialChat(bs, "death_praise",
+								name,												// 0
+								WeaponNameForMeansOfDeath(bs->bot_death_type),		// 1
+								NULL);
 			}
 		}
-		bs->chatto = CHAT_ALL;
+		Bot_SetupChatInfo(bs, .5, CHAT_ALL, 0);
 	}
-	bs->lastchat_time = FloatTime();
-	return qtrue;
 }
 
 /*
-==================
-BotChat_Kill
-==================
+=================
+BotChatHitTalking
+=================
 */
-int BotChat_Kill(bot_state_t *bs) {
-	char name[32];
-	float rnd;
+void BotChatHitTalking(bot_state_t *bs)
+{
+	float delay, rnd;
 
-	if (bot_nochat.integer) return qfalse;
-	if (bs->lastchat_time > FloatTime() - TIME_BETWEENCHATTING) return qfalse;
-	rnd = trap_Characteristic_BFloat(bs->character, CHARACTERISTIC_CHAT_KILL, 0, 1);
-	// don't chat in tournament mode
-	if (gametype == GT_TOURNAMENT) return qfalse;
-	//if fast chat is off
-	if (!bot_fastchat.integer) {
-		if (random() > rnd) return qfalse;
-	}
-	if (bs->lastkilledplayer == bs->client) return qfalse;
-	if (BotNumActivePlayers() <= 1) return qfalse;
-	if (!BotValidChatPosition(bs)) return qfalse;
-	//
-	if (BotVisibleEnemies(bs)) return qfalse;
-	//
-	EasyClientName(bs->lastkilledplayer, name, 32);
-	//
-	bs->chatto = CHAT_ALL;
-	if (TeamPlayIsOn() && BotSameTeam(bs, bs->lastkilledplayer)) {
-		BotAI_BotInitialChat(bs, "kill_teammate", name, NULL);
-		bs->chatto = CHAT_TEAM;
-	}
-	else
+	// Only talk if willing and someone recently hurt the bot
+	if (!BotWillingToChat(bs))
+		return;
+	if (!bs->last_hurt_client)
+		return;
+
+	// The bot might not want to chat all the time
+	if ( (!bot_fastchat.integer) &&
+		 (2 * random() > trap_Characteristic_BFloat(bs->character, CHARACTERISTIC_CHAT_HITTALKING, 0, 1)) )
 	{
-		//don't chat in teamplay
-		if (TeamPlayIsOn()) {
-#ifdef MISSIONPACK
-			trap_EA_Command(bs->client, "vtaunt");
-#endif
-			return qfalse;			// don't wait
-		}
-		//
-		if (bs->enemydeathtype == MOD_GAUNTLET) {
-			BotAI_BotInitialChat(bs, "kill_gauntlet", name, NULL);
-		}
-		else if (bs->enemydeathtype == MOD_RAILGUN) {
-			BotAI_BotInitialChat(bs, "kill_rail", name, NULL);
-		}
-		else if (bs->enemydeathtype == MOD_TELEFRAG) {
-			BotAI_BotInitialChat(bs, "kill_telefrag", name, NULL);
-		}
+		return;
+	}
+
+	// Don't waste time typing when the bot is in danger
+	if (!BotSafeChatPosition(bs))
+		return;
+
+	// Change old message to a "Don't hit me when I'm talking" message
+	Bot_InitialChat(bs, "hit_talking",
+						 SimplifyName(EntityNameFast(bs->last_hurt_client)),
+						 WeaponNameForMeansOfDeath(bs->ent->client->lasthurt_mod),
+						 NULL);
+
+	// Chat new message almost immediately
+	delay = bs->chat_time - bs->command_time;
+	if (delay < 0)
+		delay = 0;
+	else if (delay > 0.1)
+		delay = 0.1;
+	Bot_SetupChatInfo(bs, delay, CHAT_ALL, 0);
+}
+
+/*
+================
+BotWantsKillChat
+
+Returns true if the bot decides to chat because of a kill
+================
+*/
+qboolean BotWantsKillChat(bot_state_t *bs)
+{
+	float rnd;
+
+	// Don't announce kills that happened more than a second ago
+	if (bs->killed_player_time + 1.0 < bs->command_time)
+		return qfalse;
+
+	// The bot might not want to chat all the time
+	if ( (!bot_fastchat.integer) &&
+		 (random() > trap_Characteristic_BFloat(bs->character, CHARACTERISTIC_CHAT_KILL, 0, 1)) )
+	{
+		return qfalse;
+	}
+
+	// Don't be a smart-ass when you accidently kill yourself
+	if (bs->killed_player == bs->ent)
+		return qfalse;
+
+	// Bot wants to say or do something because of getting a kill
+	return qtrue;
+}
+
+/*
+===================
+BotChatKillTeammate
+===================
+*/
+qboolean BotChatKillTeammate(bot_state_t *bs)
+{
+	// Check if the bot wants to chat about the kill
+	if (!BotWantsKillChat(bs))
+		return qfalse;
+
+	// Only say something if the teammate died
+	if (!BotSameTeam(bs, bs->killed_player))
+		return qfalse;
+
+	// Apologize to teammates
+	Bot_InitialChat(bs, "kill_teammate", SimplifyName(EntityNameFast(bs->killed_player)), NULL);
+	Bot_SetupChatInfo(bs, BotChatTime(bs), CHAT_TEAM, 0);
+
+	return qtrue;
+}
+
+/*
+===========
+BotChatKill
+===========
+*/
+qboolean BotChatKill(bot_state_t *bs)
+{
+	char *type;
+
+	// Check if the bot wants to chat about the kill
+	if (!BotWantsKillChat(bs))
+		return qfalse;
+
+	// Determine which kind of chat message to give
+	switch (bs->killed_player_type)
+	{
+		case MOD_GAUNTLET:	type = "kill_gauntlet";	break;
+		case MOD_RAILGUN:	type = "kill_rail";		break;
+		case MOD_TELEFRAG:	type = "kill_telefrag";	break;
+
+		default:
 #ifdef TEAMARENA
-		else if (bs->botdeathtype == MOD_KAMIKAZE && trap_BotNumInitialChats(bs->cs, "kill_kamikaze"))
-			BotAI_BotInitialChat(bs, "kill_kamikaze", name, NULL);
+			if (bs->killed_player_type == MOD_KAMIKAZE &&
+				trap_BotNumInitialChats(bs->cs, "kill_kamikaze"))
+			{
+				type = "kill_kamikaze";
+				break;
+			}
 #endif
-		//choose between insult and praise
-		else if (random() < trap_Characteristic_BFloat(bs->character, CHARACTERISTIC_CHAT_INSULT, 0, 1)) {
-			BotAI_BotInitialChat(bs, "kill_insult", name, NULL);
-		}
-		else {
-			BotAI_BotInitialChat(bs, "kill_praise", name, NULL);
-		}
+			// Choose between insult and praise at random
+			type = (random() < trap_Characteristic_BFloat(bs->character, CHARACTERISTIC_CHAT_INSULT, 0, 1)
+			         ? "kill_insult" : "kill_praise");
+			break;
 	}
-	bs->lastchat_time = FloatTime();
+
+
+	// Send the appropriate message
+	Bot_InitialChat(bs, type, SimplifyName(EntityNameFast(bs->killed_player)), NULL);
+	Bot_SetupChatInfo(bs, BotChatTime(bs), CHAT_ALL, 0);
+
+	return qtrue;
+}
+
+/*
+===================
+BotChatEnemySuicide
+===================
+*/
+qboolean BotChatEnemySuicide(bot_state_t *bs)
+{
+	// Don't say anything if no player suicided in the past second
+	if (!bs->suicide_enemy)
+		return qfalse;
+	if (bs->suicide_enemy_time + 1.0 < bs->command_time)
+		return qfalse;
+
+	// Don't always give messages at every opportunity
+	if ( (!bot_fastchat.integer) &&
+		 (random() > trap_Characteristic_BFloat(bs->character, CHARACTERISTIC_CHAT_KILL, 0, 1)) )
+	{
+		return qfalse;
+	}
+
+	// Send the chat message
+	Bot_InitialChat(bs, "enemy_suicide", SimplifyName(EntityNameFast(bs->suicide_enemy)), NULL);
+	Bot_SetupChatInfo(bs, BotChatTime(bs), CHAT_ALL, 0);
+
+	return qtrue;
+}
+
+/*
+=================
+BotChatHitNoDeath
+=================
+*/
+qboolean BotChatHitNoDeath(bot_state_t *bs)
+{
+	// Only give this message if the bot was hurt last frame
+	if (bs->damaged)
+		return qfalse;
+
+	// Don't chat if the bot doesn't know who hit them
+	if (!bs->last_hurt_client)
+		return qfalse;
+
+	// Don't always give messages at every opportunity
+	if ( (!bot_fastchat.integer) &&
+		 (random() > trap_Characteristic_BFloat(bs->character, CHARACTERISTIC_CHAT_HITNODEATH, 0, 1)) )
+	{
+		return qfalse;
+	}
+
+	// Send the chat message
+	Bot_InitialChat(bs, "hit_nodeath",
+					EntityNameFast(bs->last_hurt_client),
+					WeaponNameForMeansOfDeath(bs->ent->client->lasthurt_mod),
+					NULL);
+	Bot_SetupChatInfo(bs, BotChatTime(bs), CHAT_ALL, 0);
+
 	return qtrue;
 }
 
 /*
 ==================
-BotChat_EnemySuicide
+BotWantsRandomChat
+
+Returns true if the bot decides to randomly chat something
 ==================
 */
-int BotChat_EnemySuicide(bot_state_t *bs) {
-	char name[32];
-	float rnd;
+qboolean BotWantsRandomChat(bot_state_t *bs)
+{
+	float chat_rate;
 
-	if (bot_nochat.integer) return qfalse;
-	if (bs->lastchat_time > FloatTime() - TIME_BETWEENCHATTING) return qfalse;
-	if (BotNumActivePlayers() <= 1) return qfalse;
-	//
-	rnd = trap_Characteristic_BFloat(bs->character, CHARACTERISTIC_CHAT_ENEMYSUICIDE, 0, 1);
-	//don't chat in teamplay
-	if (TeamPlayIsOn()) return qfalse;
-	// don't chat in tournament mode
-	if (gametype == GT_TOURNAMENT) return qfalse;
-	//if fast chat is off
-	if (!bot_fastchat.integer) {
-		if (random() > rnd) return qfalse;
-	}
-	if (!BotValidChatPosition(bs)) return qfalse;
-	//
-	if (BotVisibleEnemies(bs)) return qfalse;
-	//
-	if (bs->enemy >= 0) EasyClientName(bs->enemy, name, 32);
-	else strcpy(name, "");
-	BotAI_BotInitialChat(bs, "enemy_suicide", name, NULL);
-	bs->lastchat_time = FloatTime();
-	bs->chatto = CHAT_ALL;
-	return qtrue;
+	// Don't randomly chat when doing something important
+	if (EntityIsCarrier(bs->ent) || bs->help_teammate || bs->accompany_teammate)
+		return qfalse;
+
+	// At least be reasonable about how often the bot chatters, even when fast chat is on
+	if (random() > 0.01)
+		return qfalse;
+
+	// Always send random chat if chat test mode is on
+	if (bot_fastchat.integer)
+		return qtrue;
+
+	// Determine how often the bot wants to really wants to randomly chat
+	chat_rate = 0.25 * trap_Characteristic_BFloat(bs->character, CHARACTERISTIC_CHAT_RANDOM, 0, 1);
+
+	// Chat that portion of the time
+	return (random() < chat_rate);
 }
 
 /*
-==================
-BotChat_HitTalking
-==================
+=============
+BotChatRandom
+=============
 */
-int BotChat_HitTalking(bot_state_t *bs) {
-	char name[32], *weap;
-	int lasthurt_client;
-	float rnd;
+qboolean BotChatRandom(bot_state_t *bs)
+{
+	char *style, *name;
 
-	if (bot_nochat.integer) return qfalse;
-	if (bs->lastchat_time > FloatTime() - TIME_BETWEENCHATTING) return qfalse;
-	if (BotNumActivePlayers() <= 1) return qfalse;
-	lasthurt_client = g_entities[bs->client].client->lasthurt_client;
-	if (!lasthurt_client) return qfalse;
-	if (lasthurt_client == bs->client) return qfalse;
-	//
-	if (lasthurt_client < 0 || lasthurt_client >= MAX_CLIENTS) return qfalse;
-	//
-	rnd = trap_Characteristic_BFloat(bs->character, CHARACTERISTIC_CHAT_HITTALKING, 0, 1);
-	//don't chat in teamplay
-	if (TeamPlayIsOn()) return qfalse;
-	// don't chat in tournament mode
-	if (gametype == GT_TOURNAMENT) return qfalse;
-	//if fast chat is off
-	if (!bot_fastchat.integer) {
-		if (random() > rnd * 0.5) return qfalse;
-	}
-	if (!BotValidChatPosition(bs)) return qfalse;
-	//
-	ClientName(g_entities[bs->client].client->lasthurt_client, name, sizeof(name));
-	weap = BotWeaponNameForMeansOfDeath(g_entities[bs->client].client->lasthurt_mod);
-	//
-	BotAI_BotInitialChat(bs, "hit_talking", name, weap, NULL);
-	bs->lastchat_time = FloatTime();
-	bs->chatto = CHAT_ALL;
-	return qtrue;
-}
+	if (!BotWantsRandomChat(bs))
+		return qfalse;
 
-/*
-==================
-BotChat_HitNoDeath
-==================
-*/
-int BotChat_HitNoDeath(bot_state_t *bs) {
-	char name[32], *weap;
-	float rnd;
-	int lasthurt_client;
-	aas_entityinfo_t entinfo;
+	// Determine chat style
+	if (random() < trap_Characteristic_BFloat(bs->character, CHARACTERISTIC_CHAT_MISC, 0, 1))
+		style = "random_misc";
+	else
+		style = "random_insult";
 
-	lasthurt_client = g_entities[bs->client].client->lasthurt_client;
-	if (!lasthurt_client) return qfalse;
-	if (lasthurt_client == bs->client) return qfalse;
-	//
-	if (lasthurt_client < 0 || lasthurt_client >= MAX_CLIENTS) return qfalse;
-	//
-	if (bot_nochat.integer) return qfalse;
-	if (bs->lastchat_time > FloatTime() - TIME_BETWEENCHATTING) return qfalse;
-	if (BotNumActivePlayers() <= 1) return qfalse;
-	rnd = trap_Characteristic_BFloat(bs->character, CHARACTERISTIC_CHAT_HITNODEATH, 0, 1);
-	//don't chat in teamplay
-	if (TeamPlayIsOn()) return qfalse;
-	// don't chat in tournament mode
-	if (gametype == GT_TOURNAMENT) return qfalse;
-	//if fast chat is off
-	if (!bot_fastchat.integer) {
-		if (random() > rnd * 0.5) return qfalse;
-	}
-	if (!BotValidChatPosition(bs)) return qfalse;
-	//
-	if (BotVisibleEnemies(bs)) return qfalse;
-	//
-	BotEntityInfo(bs->enemy, &entinfo);
-	if (EntityIsShooting(&entinfo)) return qfalse;
-	//
-	ClientName(lasthurt_client, name, sizeof(name));
-	weap = BotWeaponNameForMeansOfDeath(g_entities[bs->client].client->lasthurt_mod);
-	//
-	BotAI_BotInitialChat(bs, "hit_nodeath", name, weap, NULL);
-	bs->lastchat_time = FloatTime();
-	bs->chatto = CHAT_ALL;
-	return qtrue;
-}
+	// Don't accidently insult a teammate (including yourself)
+	if (!BotSameTeam(bs, bs->killed_player))
+		name = BotRandomOpponentName(bs);
+	else
+		name = SimplifyName(EntityNameFast(bs->killed_player));
 
-/*
-==================
-BotChat_HitNoKill
-==================
-*/
-int BotChat_HitNoKill(bot_state_t *bs) {
-	char name[32], *weap;
-	float rnd;
-	aas_entityinfo_t entinfo;
-
-	if (bot_nochat.integer) return qfalse;
-	if (bs->lastchat_time > FloatTime() - TIME_BETWEENCHATTING) return qfalse;
-	if (BotNumActivePlayers() <= 1) return qfalse;
-	rnd = trap_Characteristic_BFloat(bs->character, CHARACTERISTIC_CHAT_HITNOKILL, 0, 1);
-	//don't chat in teamplay
-	if (TeamPlayIsOn()) return qfalse;
-	// don't chat in tournament mode
-	if (gametype == GT_TOURNAMENT) return qfalse;
-	//if fast chat is off
-	if (!bot_fastchat.integer) {
-		if (random() > rnd * 0.5) return qfalse;
-	}
-	if (!BotValidChatPosition(bs)) return qfalse;
+	// Fill out the random chat message
 	//
-	if (BotVisibleEnemies(bs)) return qfalse;
-	//
-	BotEntityInfo(bs->enemy, &entinfo);
-	if (EntityIsShooting(&entinfo)) return qfalse;
-	//
-	ClientName(bs->enemy, name, sizeof(name));
-	weap = BotWeaponNameForMeansOfDeath(g_entities[bs->enemy].client->lasthurt_mod);
-	//
-	BotAI_BotInitialChat(bs, "hit_nokill", name, weap, NULL);
-	bs->lastchat_time = FloatTime();
-	bs->chatto = CHAT_ALL;
-	return qtrue;
-}
-
-/*
-==================
-BotChat_Random
-==================
-*/
-int BotChat_Random(bot_state_t *bs) {
-	float rnd;
-	char name[32];
-
-	if (bot_nochat.integer) return qfalse;
-	if (BotIsObserver(bs)) return qfalse;
-	if (bs->lastchat_time > FloatTime() - TIME_BETWEENCHATTING) return qfalse;
-	// don't chat in tournament mode
-	if (gametype == GT_TOURNAMENT) return qfalse;
-	//don't chat when doing something important :)
-	if (bs->ltgtype == LTG_TEAMHELP ||
-		bs->ltgtype == LTG_TEAMACCOMPANY ||
-		bs->ltgtype == LTG_RUSHBASE) return qfalse;
-	//
-	rnd = trap_Characteristic_BFloat(bs->character, CHARACTERISTIC_CHAT_RANDOM, 0, 1);
-	if (random() > bs->thinktime * 0.1) return qfalse;
-	if (!bot_fastchat.integer) {
-		if (random() > rnd) return qfalse;
-		if (random() > 0.25) return qfalse;
-	}
-	if (BotNumActivePlayers() <= 1) return qfalse;
-	//
-	if (!BotValidChatPosition(bs)) return qfalse;
-	//
-	if (BotVisibleEnemies(bs)) return qfalse;
-	//
-	if (bs->lastkilledplayer == bs->client) {
-		strcpy(name, BotRandomOpponentName(bs));
-	}
-	else {
-		EasyClientName(bs->lastkilledplayer, name, sizeof(name));
-	}
-	if (TeamPlayIsOn()) {
-#ifdef MISSIONPACK
-		trap_EA_Command(bs->client, "vtaunt");
-#endif
-		return qfalse;			// don't wait
-	}
-	//
-	if (random() < trap_Characteristic_BFloat(bs->character, CHARACTERISTIC_CHAT_MISC, 0, 1)) {
-		BotAI_BotInitialChat(bs, "random_misc",
+	// NOTE: that this chat happens immediately-- we can't have bots stopping at
+	// random times in the game just to prove their idiocy.  At the very
+	// least, they should have the decency to continue playing the game.
+	Bot_InitialChat(bs, style,
 					BotRandomOpponentName(bs),	// 0
 					name,						// 1
 					"[invalid var]",			// 2
 					"[invalid var]",			// 3
-					BotMapTitle(),				// 4
+					LevelMapTitle(),			// 4
 					BotRandomWeaponName(),		// 5
 					NULL);
-	}
-	else {
-		BotAI_BotInitialChat(bs, "random_insult",
-					BotRandomOpponentName(bs),	// 0
-					name,						// 1
-					"[invalid var]",			// 2
-					"[invalid var]",			// 3
-					BotMapTitle(),				// 4
-					BotRandomWeaponName(),		// 5
-					NULL);
-	}
-	bs->lastchat_time = FloatTime();
-	bs->chatto = CHAT_ALL;
+	Bot_SetupChatInfo(bs, BotChatTime(bs), CHAT_ALL, 0);
+
 	return qtrue;
 }
 
 /*
-==================
-BotChatTime
-==================
+=================
+BotWantsReplyChat
+
+Bot might eliza reply to a chat message.  Returns true if
+the bot should give a response.
+=================
 */
-float BotChatTime(bot_state_t *bs) {
-	//int cpm;
+qboolean BotWantsReplyChat(bot_state_t *bs)
+{
+	float chat_reply;
 
-	//cpm = trap_Characteristic_BInteger(bs->character, CHARACTERISTIC_CHAT_CPM, 1, 4000);
+	if (!BotWillingToChat(bs))
+		return qfalse;
 
-	return 2.0;	//(float) trap_BotChatLength(bs->cs) * 30 / cpm;
+	if (!BotSafeChatPosition(bs))
+		return qfalse;
+
+	if (game_style & GS_TEAM)
+		return qfalse;
+
+	if (random() < .75)
+		return qfalse;
+
+	chat_reply = trap_Characteristic_BFloat(bs->character, CHARACTERISTIC_CHAT_REPLY, 0, 1);
+	if (random() > chat_reply)
+		return qfalse;
+
+	return qtrue;
 }
 
 /*
-==================
+=============
+BotChatIngame
+
+Test if the bot should talk about random in-game stuff that
+happened (killed someone, got killed, etc.)  Returns true if
+the bot decided to chat about something.
+=============
+*/
+void BotChatIngame(bot_state_t *bs)
+{
+	// Potentially gesture if the bot recently killed someone
+	if (bs->command_time < bs->killed_player_time + 2.0)
+	{
+		if (random() < 0.05)
+			BotCommandAction(bs, ACTION_GESTURE);
+	}
+
+	// Make sure the bot wants to chat
+	if (!BotWillingToChat(bs))
+		return;
+
+	// When not in teamplay mode, check for a few taunts
+	if ( !(game_style & GS_TEAM) )
+	{
+		// Getting a kill, starting a level can cause a taunt.  Also just at random.
+		if ( BotWantsKillChat(bs) 		 ||
+			 BotWantsStartLevelChat(bs) ||
+			 BotWantsRandomChat(bs) )
+			trap_EA_Command(bs->client, "vtaunt");
+	}
+
+	// Don't chat when in combat
+	if (bs->aim_enemy || bs->goal_enemy)
+		return;
+
+	// Only chat from safe level locations
+	if (!BotSafeChatPosition(bs))
+		return;
+
+	// In teamplay, only state important stuff (like "sorry for shooting you with friendly fire on")
+	if ( game_style & GS_TEAM )
+	{
+		if (BotChatKillTeammate(bs))
+			return;
+
+		return;
+	}
+
+	// Initial "Hello" from joining the game
+	if (BotChatEnterGame(bs))
+		return;
+
+	// Chatter when the bot starts a new level
+	if (BotChatStartLevel(bs))
+		return;
+
+	// Check for kills
+	if (BotChatKill(bs))
+		return;
+
+	// Check for enemy suicides
+	if (BotChatEnemySuicide(bs))
+		return;
+
+	// Check if the bot got hit (but didn't die)
+	if (BotChatHitNoDeath(bs))
+		return;
+
+	// Check if the bot wants to chat about something random
+	if (BotChatRandom(bs))
+		return;
+}
+
+/*
+=======================
+BotCheckConsoleMessages
+=======================
+*/
+void BotCheckConsoleMessages(bot_state_t *bs)
+{
+	char botname[MAX_NETNAME], message[MAX_MESSAGE_SIZE], netname[MAX_NETNAME], *ptr;
+	float chat_reply;
+	int context, handle;
+	bot_consolemessage_t m;
+	bot_match_t match;
+	qboolean chat_message;
+
+	// Look up the bot's name
+	EntityName(bs->ent, botname, sizeof(botname));
+
+	// Loop over all pending messages, removing them as they are processed
+	for (handle = trap_BotNextConsoleMessage(bs->cs, &m);
+		 handle;
+		 trap_BotRemoveConsoleMessage(bs->cs, handle),
+		 handle = trap_BotNextConsoleMessage(bs->cs, &m))
+	{
+		// If the chat state isn't flooded, the bot will read them slowly
+		if (trap_BotNumConsoleMessages(bs->cs) < 10)
+		{
+			// If it is a chat message, the bot spends some time to read it
+			if ( (m.type == CMS_CHAT) &&
+				 (m.time > bs->command_time - (1.0 + random())) )
+				break;
+		}
+
+		// Check if this is a chat message that demands a reply
+		chat_message =
+		  (m.type == CMS_CHAT &&
+		   trap_BotFindMatch(m.message, &match, MTCONTEXT_REPLYCHAT));
+
+		// Neither unify white spaces nor replace synonyms in the sender name
+		// if this is a chat messages
+		ptr = m.message;
+		if (chat_message)
+			ptr += match.variables[MESSAGE].offset;
+
+		// Cleanup the white spaces and replace synonyms in the message
+		trap_UnifyWhiteSpaces(ptr);
+		context = BotSynonymContext(bs);
+		trap_BotReplaceSynonyms(ptr, context);
+
+		// If this message matches something the bot was looking for, process it and continue
+		if (BotMatchMessage(bs, m.message))
+			continue;
+
+		// Never do Eliza-style responses when chatting is turned off
+		if (bot_nochat.integer)
+			continue;
+
+		// Ignore the message if it can't be matched as a reply chat message
+		if (!chat_message)
+			continue;
+
+		// Never ese eliza chat responses with team messages
+		if (match.subtype & ST_TEAM)
+			continue;
+
+		// Ignore messages from the bot itself
+		trap_BotMatchVariable(&match, NETNAME, netname, sizeof(netname));
+		if (!Q_stricmp(netname, botname))
+			continue;
+
+		// Extract the message
+		trap_BotMatchVariable(&match, MESSAGE, message, sizeof(message));
+		trap_UnifyWhiteSpaces(message);
+
+		// Look for possible eliza chat replies
+#ifdef DEBUG_AI
+		trap_Cvar_Update(&bot_testrchat);
+		if (bot_testrchat.integer)
+		{
+			trap_BotLibVarSet("bot_testrchat", "1");
+			if (trap_BotReplyChat(bs->cs, message, context, CONTEXT_REPLY,
+													NULL, NULL,
+													NULL, NULL,
+													NULL, NULL,
+													botname, netname)) {
+				BotAI_Print(PRT_MESSAGE, "------------------------\n");
+			}
+			else {
+				BotAI_Print(PRT_MESSAGE, "**** no valid reply ****\n");
+			}
+		}
+		else
+#endif
+		if (BotWantsReplyChat(bs))
+		{
+			if (trap_BotReplyChat(bs->cs, message, context, CONTEXT_REPLY,
+									NULL, NULL, NULL, NULL,
+									NULL, NULL, botname, netname))
+			{
+				Bot_SetupChatInfo(bs, BotChatTime(bs), CHAT_ALL, 0);
+				//EA_Say(bs->client, bs->cs.chatmessage);
+
+				// Remove the console message and stop processing messages
+				trap_BotRemoveConsoleMessage(bs->cs, handle);
+				break;
+			}
+		}
+	}
+}
+
+/*
+===========
 BotChatTest
-==================
+===========
 */
-void BotChatTest(bot_state_t *bs) {
-
-	char name[32];
-	char *weap;
+void BotChatTest(bot_state_t *bs)
+{
+	char *name, *weap;
+	char enemy_name[MAX_NETNAME];
 	int num, i;
+
+	name = SimplifyName(EntityNameFast(bs->ent));
 
 	num = trap_BotNumInitialChats(bs->cs, "game_enter");
 	for (i = 0; i < num; i++)
 	{
-		BotAI_BotInitialChat(bs, "game_enter",
-					EasyClientName(bs->client, name, 32),	// 0
-					BotRandomOpponentName(bs),				// 1
-					"[invalid var]",						// 2
-					"[invalid var]",						// 3
-					BotMapTitle(),							// 4
-					NULL);
+		Bot_InitialChat(bs, "game_enter",
+				name,									// 0
+				BotRandomOpponentName(bs),				// 1
+				"[invalid var]",						// 2
+				"[invalid var]",						// 3
+				LevelMapTitle(),						// 4
+				NULL);
 		trap_BotEnterChat(bs->cs, 0, CHAT_ALL);
 	}
 	num = trap_BotNumInitialChats(bs->cs, "game_exit");
 	for (i = 0; i < num; i++)
 	{
-		BotAI_BotInitialChat(bs, "game_exit",
-					EasyClientName(bs->client, name, 32),	// 0
-					BotRandomOpponentName(bs),				// 1
-					"[invalid var]",						// 2
-					"[invalid var]",						// 3
-					BotMapTitle(),							// 4
+		Bot_InitialChat(bs, "game_exit",
+				name,									// 0
+				BotRandomOpponentName(bs),				// 1
+				"[invalid var]",						// 2
+				"[invalid var]",						// 3
+				LevelMapTitle(),						// 4
 					NULL);
 		trap_BotEnterChat(bs->cs, 0, CHAT_ALL);
 	}
 	num = trap_BotNumInitialChats(bs->cs, "level_start");
 	for (i = 0; i < num; i++)
 	{
-		BotAI_BotInitialChat(bs, "level_start",
-					EasyClientName(bs->client, name, 32),	// 0
-					NULL);
+		Bot_InitialChat(bs, "level_start",
+				name,									// 0
+				NULL);
 		trap_BotEnterChat(bs->cs, 0, CHAT_ALL);
 	}
 	num = trap_BotNumInitialChats(bs->cs, "level_end_victory");
 	for (i = 0; i < num; i++)
 	{
-		BotAI_BotInitialChat(bs, "level_end_victory",
-				EasyClientName(bs->client, name, 32),	// 0
+		Bot_InitialChat(bs, "level_end_victory",
+				name,									// 0
 				BotRandomOpponentName(bs),				// 1
 				BotFirstClientInRankings(),				// 2
 				BotLastClientInRankings(),				// 3
-				BotMapTitle(),							// 4
+				LevelMapTitle(),						// 4
 				NULL);
 		trap_BotEnterChat(bs->cs, 0, CHAT_ALL);
 	}
 	num = trap_BotNumInitialChats(bs->cs, "level_end_lose");
 	for (i = 0; i < num; i++)
 	{
-		BotAI_BotInitialChat(bs, "level_end_lose",
-				EasyClientName(bs->client, name, 32),	// 0
+		Bot_InitialChat(bs, "level_end_lose",
+				name,									// 0
 				BotRandomOpponentName(bs),				// 1
 				BotFirstClientInRankings(),				// 2
 				BotLastClientInRankings(),				// 3
-				BotMapTitle(),							// 4
+				LevelMapTitle(),						// 4
 				NULL);
 		trap_BotEnterChat(bs->cs, 0, CHAT_ALL);
 	}
 	num = trap_BotNumInitialChats(bs->cs, "level_end");
 	for (i = 0; i < num; i++)
 	{
-		BotAI_BotInitialChat(bs, "level_end",
-				EasyClientName(bs->client, name, 32),	// 0
+		Bot_InitialChat(bs, "level_end",
+				name,									// 0
 				BotRandomOpponentName(bs),				// 1
 				BotFirstClientInRankings(),				// 2
 				BotLastClientInRankings(),				// 3
-				BotMapTitle(),							// 4
+				LevelMapTitle(),						// 4
 				NULL);
 		trap_BotEnterChat(bs->cs, 0, CHAT_ALL);
 	}
-	EasyClientName(bs->lastkilledby, name, sizeof(name));
+
+	name = SimplifyName(EntityNameFast(bs->last_killed_by));
+
 	num = trap_BotNumInitialChats(bs->cs, "death_drown");
 	for (i = 0; i < num; i++)
 	{
 		//
-		BotAI_BotInitialChat(bs, "death_drown", name, NULL);
+		Bot_InitialChat(bs, "death_drown", name, NULL);
 		trap_BotEnterChat(bs->cs, 0, CHAT_ALL);
 	}
+
 	num = trap_BotNumInitialChats(bs->cs, "death_slime");
 	for (i = 0; i < num; i++)
 	{
-		BotAI_BotInitialChat(bs, "death_slime", name, NULL);
+		Bot_InitialChat(bs, "death_slime", name, NULL);
 		trap_BotEnterChat(bs->cs, 0, CHAT_ALL);
 	}
+
 	num = trap_BotNumInitialChats(bs->cs, "death_lava");
 	for (i = 0; i < num; i++)
 	{
-		BotAI_BotInitialChat(bs, "death_lava", name, NULL);
+		Bot_InitialChat(bs, "death_lava", name, NULL);
 		trap_BotEnterChat(bs->cs, 0, CHAT_ALL);
 	}
+
 	num = trap_BotNumInitialChats(bs->cs, "death_cratered");
 	for (i = 0; i < num; i++)
 	{
-		BotAI_BotInitialChat(bs, "death_cratered", name, NULL);
+		Bot_InitialChat(bs, "death_cratered", name, NULL);
 		trap_BotEnterChat(bs->cs, 0, CHAT_ALL);
 	}
+
 	num = trap_BotNumInitialChats(bs->cs, "death_suicide");
 	for (i = 0; i < num; i++)
 	{
-		BotAI_BotInitialChat(bs, "death_suicide", name, NULL);
+		Bot_InitialChat(bs, "death_suicide", name, NULL);
 		trap_BotEnterChat(bs->cs, 0, CHAT_ALL);
 	}
+
 	num = trap_BotNumInitialChats(bs->cs, "death_telefrag");
 	for (i = 0; i < num; i++)
 	{
-		BotAI_BotInitialChat(bs, "death_telefrag", name, NULL);
+		Bot_InitialChat(bs, "death_telefrag", name, NULL);
 		trap_BotEnterChat(bs->cs, 0, CHAT_ALL);
 	}
+
 	num = trap_BotNumInitialChats(bs->cs, "death_gauntlet");
 	for (i = 0; i < num; i++)
 	{
-		BotAI_BotInitialChat(bs, "death_gauntlet",
+		Bot_InitialChat(bs, "death_gauntlet",
 				name,												// 0
-				BotWeaponNameForMeansOfDeath(bs->botdeathtype),		// 1
+				WeaponNameForMeansOfDeath(bs->bot_death_type),		// 1
 				NULL);
 		trap_BotEnterChat(bs->cs, 0, CHAT_ALL);
 	}
+
 	num = trap_BotNumInitialChats(bs->cs, "death_rail");
 	for (i = 0; i < num; i++)
 	{
-		BotAI_BotInitialChat(bs, "death_rail",
+		Bot_InitialChat(bs, "death_rail",
 				name,												// 0
-				BotWeaponNameForMeansOfDeath(bs->botdeathtype),		// 1
+				WeaponNameForMeansOfDeath(bs->bot_death_type),		// 1
 				NULL);
 		trap_BotEnterChat(bs->cs, 0, CHAT_ALL);
 	}
+
 	num = trap_BotNumInitialChats(bs->cs, "death_bfg");
 	for (i = 0; i < num; i++)
 	{
-		BotAI_BotInitialChat(bs, "death_bfg",
+		Bot_InitialChat(bs, "death_bfg",
 				name,												// 0
-				BotWeaponNameForMeansOfDeath(bs->botdeathtype),		// 1
+				WeaponNameForMeansOfDeath(bs->bot_death_type),		// 1
 				NULL);
 		trap_BotEnterChat(bs->cs, 0, CHAT_ALL);
 	}
+
 	num = trap_BotNumInitialChats(bs->cs, "death_insult");
 	for (i = 0; i < num; i++)
 	{
-		BotAI_BotInitialChat(bs, "death_insult",
+		Bot_InitialChat(bs, "death_insult",
 					name,												// 0
-					BotWeaponNameForMeansOfDeath(bs->botdeathtype),		// 1
+					WeaponNameForMeansOfDeath(bs->bot_death_type),		// 1
 					NULL);
 		trap_BotEnterChat(bs->cs, 0, CHAT_ALL);
 	}
+
 	num = trap_BotNumInitialChats(bs->cs, "death_praise");
 	for (i = 0; i < num; i++)
 	{
-		BotAI_BotInitialChat(bs, "death_praise",
+		Bot_InitialChat(bs, "death_praise",
 					name,												// 0
-					BotWeaponNameForMeansOfDeath(bs->botdeathtype),		// 1
+					WeaponNameForMeansOfDeath(bs->bot_death_type),		// 1
 					NULL);
 		trap_BotEnterChat(bs->cs, 0, CHAT_ALL);
 	}
-	//
-	EasyClientName(bs->lastkilledplayer, name, 32);
-	//
+
+	name = SimplifyName(EntityNameFast(bs->killed_player));
+
 	num = trap_BotNumInitialChats(bs->cs, "kill_gauntlet");
 	for (i = 0; i < num; i++)
 	{
 		//
-		BotAI_BotInitialChat(bs, "kill_gauntlet", name, NULL);
+		Bot_InitialChat(bs, "kill_gauntlet", name, NULL);
 		trap_BotEnterChat(bs->cs, 0, CHAT_ALL);
 	}
+
 	num = trap_BotNumInitialChats(bs->cs, "kill_rail");
 	for (i = 0; i < num; i++)
 	{
-		BotAI_BotInitialChat(bs, "kill_rail", name, NULL);
+		Bot_InitialChat(bs, "kill_rail", name, NULL);
 		trap_BotEnterChat(bs->cs, 0, CHAT_ALL);
 	}
+
 	num = trap_BotNumInitialChats(bs->cs, "kill_telefrag");
 	for (i = 0; i < num; i++)
 	{
-		BotAI_BotInitialChat(bs, "kill_telefrag", name, NULL);
+		Bot_InitialChat(bs, "kill_telefrag", name, NULL);
 		trap_BotEnterChat(bs->cs, 0, CHAT_ALL);
 	}
+
 	num = trap_BotNumInitialChats(bs->cs, "kill_insult");
 	for (i = 0; i < num; i++)
 	{
-		BotAI_BotInitialChat(bs, "kill_insult", name, NULL);
+		Bot_InitialChat(bs, "kill_insult", name, NULL);
 		trap_BotEnterChat(bs->cs, 0, CHAT_ALL);
 	}
+
 	num = trap_BotNumInitialChats(bs->cs, "kill_praise");
 	for (i = 0; i < num; i++)
 	{
-		BotAI_BotInitialChat(bs, "kill_praise", name, NULL);
+		Bot_InitialChat(bs, "kill_praise", name, NULL);
 		trap_BotEnterChat(bs->cs, 0, CHAT_ALL);
 	}
+
 	num = trap_BotNumInitialChats(bs->cs, "enemy_suicide");
 	for (i = 0; i < num; i++)
 	{
-		BotAI_BotInitialChat(bs, "enemy_suicide", name, NULL);
+		Bot_InitialChat(bs, "enemy_suicide", name, NULL);
 		trap_BotEnterChat(bs->cs, 0, CHAT_ALL);
 	}
-	ClientName(g_entities[bs->client].client->lasthurt_client, name, sizeof(name));
-	weap = BotWeaponNameForMeansOfDeath(g_entities[bs->client].client->lasthurt_client);
+
+	name = SimplifyName(EntityNameFast(&g_entities[bs->ent->client->lasthurt_client]));
+	weap = WeaponNameForMeansOfDeath(bs->ent->client->lasthurt_mod);
+
 	num = trap_BotNumInitialChats(bs->cs, "hit_talking");
 	for (i = 0; i < num; i++)
 	{
-		BotAI_BotInitialChat(bs, "hit_talking", name, weap, NULL);
+		Bot_InitialChat(bs, "hit_talking", name, weap, NULL);
 		trap_BotEnterChat(bs->cs, 0, CHAT_ALL);
 	}
+
 	num = trap_BotNumInitialChats(bs->cs, "hit_nodeath");
 	for (i = 0; i < num; i++)
 	{
-		BotAI_BotInitialChat(bs, "hit_nodeath", name, weap, NULL);
+		Bot_InitialChat(bs, "hit_nodeath", name, weap, NULL);
 		trap_BotEnterChat(bs->cs, 0, CHAT_ALL);
 	}
+
 	num = trap_BotNumInitialChats(bs->cs, "hit_nokill");
 	for (i = 0; i < num; i++)
 	{
-		BotAI_BotInitialChat(bs, "hit_nokill", name, weap, NULL);
+		Bot_InitialChat(bs, "hit_nokill", name, weap, NULL);
 		trap_BotEnterChat(bs->cs, 0, CHAT_ALL);
 	}
-	//
-	if (bs->lastkilledplayer == bs->client) {
-		strcpy(name, BotRandomOpponentName(bs));
-	}
-	else {
-		EasyClientName(bs->lastkilledplayer, name, sizeof(name));
-	}
-	//
+
+	if (bs->killed_player == bs->ent)
+		Q_strncpyz(enemy_name, BotRandomOpponentName(bs), sizeof(enemy_name));
+	else
+		SimplifyName(EntityName(bs->killed_player, enemy_name, sizeof(enemy_name)));
+
 	num = trap_BotNumInitialChats(bs->cs, "random_misc");
 	for (i = 0; i < num; i++)
 	{
-		//
-		BotAI_BotInitialChat(bs, "random_misc",
+		Bot_InitialChat(bs, "random_misc",
 					BotRandomOpponentName(bs),	// 0
-					name,						// 1
+					enemy_name,					// 1
 					"[invalid var]",			// 2
 					"[invalid var]",			// 3
-					BotMapTitle(),				// 4
+					LevelMapTitle(),			// 4
 					BotRandomWeaponName(),		// 5
 					NULL);
 		trap_BotEnterChat(bs->cs, 0, CHAT_ALL);
 	}
+
 	num = trap_BotNumInitialChats(bs->cs, "random_insult");
 	for (i = 0; i < num; i++)
 	{
-		BotAI_BotInitialChat(bs, "random_insult",
+		Bot_InitialChat(bs, "random_insult",
 					BotRandomOpponentName(bs),	// 0
-					name,						// 1
+					enemy_name,					// 1
 					"[invalid var]",			// 2
 					"[invalid var]",			// 3
-					BotMapTitle(),				// 4
+					LevelMapTitle(),			// 4
 					BotRandomWeaponName(),		// 5
 					NULL);
 		trap_BotEnterChat(bs->cs, 0, CHAT_ALL);

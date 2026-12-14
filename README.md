@@ -60,6 +60,12 @@ for Windows, Linux or other systems, use
   [eriken/rocket-arena-3](https://github.com/eriken/rocket-arena-3)) and
   builds them, bot navigation included. Maps with external lightmaps, as
   some of them have, are lit properly.
+* **Smarter bots.** The bots run Ted Vessenes' BrainWorks AI in place of
+  id's: they aim like players (with reaction time and tracking error, not
+  perfect aim plus random jitter), dodge, track item respawns, weigh fights
+  by how likely they are to win them, and pick weapons by measured accuracy
+  at each range. Lower skills are weaker aim and judgment instead of a
+  health handicap. It works in every game type, Rocket Arena included.
 * **No mods.** _Team Arena_ and Rocket Arena are built in instead, so
   there's no Mods menu, and `fs_game` and `fs_basegame` are ignored.
 * **A leaner menu.** Options that only applied to OpenGL or other platforms
@@ -175,8 +181,11 @@ for security problems.
 
 ## License
 
-The engine source is licensed under the GNU GPL v2; see `COPYING.txt`. The
-_Quake III_ game data is not covered by this license and isn't included.
+The engine source is licensed under the GNU GPL v2 or later; see
+`COPYING.txt`. The bot AI (`code/game/ai_*`) comes from BrainWorks, released
+under the GNU GPL v3, so the game code built with it (qagame) is
+distributed under the GPL v3; see `COPYING-GPL3.txt`. The _Quake III_ game
+data is not covered by these licenses and isn't included.
 
 ## Credits
 
@@ -188,6 +197,7 @@ This fork exists because of:
   Schulz, Tony J. White and Zack Middleton; and significant contributors
   Ryan C. Gordon, Andreas Kohn, Joerg Dietrich, Stuart Dalton, Vincent S.
   Cojot, optical, Aaron Gyes, surrealchemist and many others.
+* **Ted Vessenes**, author of the BrainWorks bot AI.
 * **vkQuake3**, the source of the Vulkan renderer, and runlevel5, who brought
   it to ioquake3.
 * The authors of the upstream pull requests merged here, among them timangus

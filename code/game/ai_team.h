@@ -1,39 +1,36 @@
-/*
-===========================================================================
-Copyright (C) 1999-2005 Id Software, Inc.
-
-This file is part of Quake III Arena source code.
-
-Quake III Arena source code is free software; you can redistribute it
-and/or modify it under the terms of the GNU General Public License as
-published by the Free Software Foundation; either version 2 of the License,
-or (at your option) any later version.
-
-Quake III Arena source code is distributed in the hope that it will be
-useful, but WITHOUT ANY WARRANTY; without even the implied warranty of
-MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-GNU General Public License for more details.
-
-You should have received a copy of the GNU General Public License
-along with Quake III Arena source code; if not, write to the Free Software
-Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
-===========================================================================
-*/
-//
+// Some portions Copyright (C) 1999-2000 Id Software, Inc.
+// All other portions Copyright (C) 2002-2007 Ted Vessenes
 
 /*****************************************************************************
- * name:		ai_team.h
+ * ai_team.h
  *
- * desc:		Quake3 bot AI
- *
- * $Archive: /source/code/botai/ai_chat.c $
- *
+ * Includes used for team goal selection and communication
  *****************************************************************************/
 
-void BotTeamAI(bot_state_t *bs);
-int BotGetTeamMateTaskPreference(bot_state_t *bs, int teammate);
-void BotSetTeamMateTaskPreference(bot_state_t *bs, int teammate, int preference);
+// Teamplay task preferences-- used both for the bot's self and by the team leader for teammates
+#define TASKPREF_ROAMER					0x00	// No bits-- can be anything
+#define TASKPREF_DEFENDER				0x01
+#define TASKPREF_ATTACKER				0x02
+
+// Flag status
+typedef enum {
+	FS_MISSING = 0,
+	FS_AT_HOME,
+	FS_CARRIER,
+	FS_DROPPED
+} flag_status_t;
+
+void BotTeamplayReport(void);
+qboolean BotPreferAttacker(bot_state_t *bs);
+qboolean BotPreferDefender(bot_state_t *bs);
+#ifdef TEAMARENA
+void BotUpdateTaskPreference(bot_state_t *bs);
+#endif
+void BotTeamLeaderStart(bot_state_t *bs, gentity_t *leader);
+void BotTeamLeaderStop(bot_state_t *bs, gentity_t *leader);
+void BotCheckLeader(bot_state_t *bs);
+void BotSetTeammatePreference(bot_state_t *bs, gentity_t *teammate, int pref);
 void BotVoiceChat(bot_state_t *bs, int toclient, char *voicechat);
 void BotVoiceChatOnly(bot_state_t *bs, int toclient, char *voicechat);
-
-
+void BotTeamAI(bot_state_t *bs);
+qboolean BotMatch_Team(bot_state_t *bs, bot_match_t *match, gentity_t *sender);
