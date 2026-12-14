@@ -45,8 +45,6 @@ SINGLE PLAYER LEVEL SELECT MENU
 #define ART_BACK1					"menu/art/back_1"	
 #define ART_FIGHT0					"menu/art/fight_0"
 #define ART_FIGHT1					"menu/art/fight_1"
-#define ART_RESET0					"menu/art/reset_0"
-#define ART_RESET1					"menu/art/reset_1"	
 #define ART_CUSTOM0					"menu/art/skirmish_0"
 #define ART_CUSTOM1					"menu/art/skirmish_1"
 
@@ -64,7 +62,6 @@ SINGLE PLAYER LEVEL SELECT MENU
 #define ID_AWARD5			21
 #define ID_AWARD6			22
 #define ID_BACK				23
-#define ID_RESET			24
 #define ID_CUSTOM			25
 #define ID_NEXT				26
 
@@ -81,7 +78,6 @@ typedef struct {
 	menubitmap_s	item_player;
 	menubitmap_s	item_awards[6];
 	menubitmap_s	item_back;
-	menubitmap_s	item_reset;
 	menubitmap_s	item_custom;
 	menubitmap_s	item_next;
 	menubitmap_s	item_null;
@@ -346,46 +342,6 @@ static void UI_SPLevelMenu_SetMenuItems( void ) {
 	}
 
 	UI_SPLevelMenu_SetBots();
-}
-
-
-/*
-=================
-UI_SPLevelMenu_ResetEvent
-=================
-*/
-static void UI_SPLevelMenu_ResetDraw( void ) {
-	UI_DrawProportionalString( SCREEN_WIDTH/2, 356 + PROP_HEIGHT * 0, "WARNING: This resets all of the", UI_CENTER|UI_SMALLFONT, color_yellow );
-	UI_DrawProportionalString( SCREEN_WIDTH/2, 356 + PROP_HEIGHT * 1, "single player game variables.", UI_CENTER|UI_SMALLFONT, color_yellow );
-	UI_DrawProportionalString( SCREEN_WIDTH/2, 356 + PROP_HEIGHT * 2, "Do this only if you want to", UI_CENTER|UI_SMALLFONT, color_yellow );
-	UI_DrawProportionalString( SCREEN_WIDTH/2, 356 + PROP_HEIGHT * 3, "start over from the beginning.", UI_CENTER|UI_SMALLFONT, color_yellow );
-}
-
-static void UI_SPLevelMenu_ResetAction( qboolean result ) {
-	if( !result ) {
-		return;
-	}
-
-	// clear game variables
-	UI_NewGame();
-	if ( UI_GetSpecialArenaInfo( "training" ) ) {
-		trap_Cvar_SetValue( "ui_spSelection", -4 );
-	} else {
-		trap_Cvar_SetValue( "ui_spSelection", 0 );
-	}
-
-	// make the level select menu re-initialize
-	UI_PopMenu();
-	UI_SPLevelMenu();
-}
-
-static void UI_SPLevelMenu_ResetEvent( void* ptr, int event )
-{
-	if (event != QM_ACTIVATED) {
-		return;
-	}
-
-	UI_ConfirmMenu( "RESET GAME?", UI_SPLevelMenu_ResetDraw, UI_SPLevelMenu_ResetAction );
 }
 
 
@@ -694,8 +650,6 @@ void UI_SPLevelMenu_Cache( void ) {
 	trap_R_RegisterShaderNoMip( ART_BACK1 );
 	trap_R_RegisterShaderNoMip( ART_FIGHT0 );
 	trap_R_RegisterShaderNoMip( ART_FIGHT1 );
-	trap_R_RegisterShaderNoMip( ART_RESET0 );
-	trap_R_RegisterShaderNoMip( ART_RESET1 );
 	trap_R_RegisterShaderNoMip( ART_CUSTOM0 );
 	trap_R_RegisterShaderNoMip( ART_CUSTOM1 );
 
@@ -859,21 +813,10 @@ static void UI_SPLevelMenu_Init( void ) {
 	levelMenuInfo.item_back.height					= 64;
 	levelMenuInfo.item_back.focuspic				= ART_BACK1;
 
-	levelMenuInfo.item_reset.generic.type			= MTYPE_BITMAP;
-	levelMenuInfo.item_reset.generic.name			= ART_RESET0;
-	levelMenuInfo.item_reset.generic.flags			= QMF_LEFT_JUSTIFY|QMF_PULSEIFFOCUS;
-	levelMenuInfo.item_reset.generic.x				= 170;
-	levelMenuInfo.item_reset.generic.y				= 480-64;
-	levelMenuInfo.item_reset.generic.callback		= UI_SPLevelMenu_ResetEvent;
-	levelMenuInfo.item_reset.generic.id				= ID_RESET;
-	levelMenuInfo.item_reset.width					= 128;
-	levelMenuInfo.item_reset.height					= 64;
-	levelMenuInfo.item_reset.focuspic				= ART_RESET1;
-
 	levelMenuInfo.item_custom.generic.type			= MTYPE_BITMAP;
 	levelMenuInfo.item_custom.generic.name			= ART_CUSTOM0;
 	levelMenuInfo.item_custom.generic.flags			= QMF_LEFT_JUSTIFY|QMF_PULSEIFFOCUS;
-	levelMenuInfo.item_custom.generic.x				= 342;
+	levelMenuInfo.item_custom.generic.x				= 256;
 	levelMenuInfo.item_custom.generic.y				= 480-64;
 	levelMenuInfo.item_custom.generic.callback		= UI_SPLevelMenu_CustomEvent;
 	levelMenuInfo.item_custom.generic.id			= ID_CUSTOM;
@@ -918,7 +861,6 @@ static void UI_SPLevelMenu_Init( void ) {
 		Menu_AddItem( &levelMenuInfo.menu, &levelMenuInfo.item_awards[n] );
 	}
 	Menu_AddItem( &levelMenuInfo.menu, &levelMenuInfo.item_back );
-	Menu_AddItem( &levelMenuInfo.menu, &levelMenuInfo.item_reset );
 	Menu_AddItem( &levelMenuInfo.menu, &levelMenuInfo.item_custom );
 	Menu_AddItem( &levelMenuInfo.menu, &levelMenuInfo.item_next );
 	Menu_AddItem( &levelMenuInfo.menu, &levelMenuInfo.item_null );
