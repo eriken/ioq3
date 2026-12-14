@@ -433,6 +433,27 @@ int RA3_BotOpponent( int clientNum ) {
 
 /*
 ================
+RA3_BotHold
+
+A fighter whose round isn't live: the countdown, or the pause after it
+ends. Bots hold their position and don't treat the other side as enemies.
+================
+*/
+qboolean RA3_BotHold( int clientNum ) {
+	int a;
+
+	if ( !RA3_Active() || clientNum < 0 || clientNum >= level.maxclients ) {
+		return qfalse;
+	}
+	a = level.clients[clientNum].pers.arena;
+	if ( FighterSide( a, clientNum ) < 0 ) {
+		return qfalse;
+	}
+	return arenas[a].state == AS_COUNTDOWN || arenas[a].state == AS_ROUNDOVER;
+}
+
+/*
+================
 RA3_Teammates
 
 Two clients fighting on the same side of an arena.

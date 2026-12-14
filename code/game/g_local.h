@@ -593,6 +593,7 @@ qboolean RA3_BlockDamage( gentity_t *targ, gentity_t *attacker );
 qboolean RA3_HoldRespawn( gentity_t *ent );
 int RA3_BotOpponent( int clientNum );
 qboolean RA3_Teammates( int c1, int c2 );
+qboolean RA3_BotHold( int clientNum );
 const char *RA3_TeamSkin( int clientNum );
 void RA3_SendArenas( int clientNum );
 void RA3_ClientBegin( gentity_t *ent );

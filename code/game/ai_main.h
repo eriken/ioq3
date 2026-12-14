@@ -572,6 +572,7 @@ typedef enum
 	GOAL_ASSAULT_ORDER,
 	GOAL_HARVEST_CHOICE,
 	GOAL_HARVEST_ORDER,
+	GOAL_ARENA_WAIT,
 } goal_type_t;
 
 // Different values of goals.  Each goal type is associated with exactly one of

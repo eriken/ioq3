@@ -469,10 +469,12 @@ qboolean BotEnemyTeam(bot_state_t *bs, gentity_t *ent)
 	if (entity_team == TEAM_SPECTATOR)
 		return qfalse;
 
-	// Rocket Arena: only the other side of the bot's own arena
+	// Rocket Arena: only the other side of the bot's own arena, and only
+	// while the round is live
 	if (RA3_Active() && ent && ent->client &&
 		(ent->client->pers.arena != bs->ent->client->pers.arena ||
-		 RA3_Teammates(bs->client, ent - g_entities)))
+		 RA3_Teammates(bs->client, ent - g_entities) ||
+		 RA3_BotHold(bs->client)))
 		return qfalse;
 
 	// Check if the teams differ, or the bot is on no one's team

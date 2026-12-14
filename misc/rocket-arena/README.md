@@ -4,7 +4,9 @@ Rocket Arena is a Skirmish game type: pick it under Game Type and the map
 list shows Rocket Arena 3's maps. Each map holds several arenas; in each,
 two sides fight with a full loadout, the winning side stays and the losers
 go to the back of the queue. During each round's countdown, fighters can
-move but weapons don't fire. In a match, `\arena` lists the arenas and
+move but weapons don't fire; bots hold their spot, face their opponent
+and ready a weapon for the range until "FIGHT!", then hunt down the other
+side. They count the arena armor when judging how long a kill takes. In a match, `\arena` lists the arenas and
 `\arena <n>` moves you to one; bots follow you.
 
 While you wait your turn, the camera follows the fight and the screen

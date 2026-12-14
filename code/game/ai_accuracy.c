@@ -1108,6 +1108,58 @@ float BotAttackRate(bot_state_t *bs, bot_accuracy_t *acc)
 
 /*
 =============
+DefaultZoneAccuracy
+
+Rough human accuracy for a weapon at a distance zone, as fractions of
+shots: direct hits and (for blast weapons) splash-only hits.  Hitscan
+weapons lose accuracy with spread and tracking; projectiles lose direct
+hits as their flight time grows, but rockets and grenades still splash
+near the target.  Returns qfalse for weapons without an entry, which
+keep the flat ws->accuracy default.
+
+NOTE: These are only priors.  Bots replace them with their own measured
+accuracy as they fire (see ACCURACY_DEFAULT_TIME).  With one flat
+default, the fast-firing Plasma Gun rated best at every range, so bots
+rarely fired, and never learned, anything else.
+=============
+*/
+static qboolean DefaultZoneAccuracy(int weapon, int dist_id, float *direct, float *splash)
+{
+	//                                         near   mid    far   very far
+	static const float mg[ZCD_NUM_IDS]     = { .40f, .30f, .20f, .12f };
+	static const float sg[ZCD_NUM_IDS]     = { .65f, .35f, .12f, .04f };
+	static const float gl[ZCD_NUM_IDS]     = { .10f, .05f, .02f, .01f };
+	static const float gl_s[ZCD_NUM_IDS]   = { .45f, .30f, .15f, .05f };
+	static const float rl[ZCD_NUM_IDS]     = { .35f, .20f, .10f, .04f };
+	static const float rl_s[ZCD_NUM_IDS]   = { .60f, .60f, .40f, .15f };
+	static const float lg[ZCD_NUM_IDS]     = { .40f, .32f, .22f, .10f };
+	static const float rg[ZCD_NUM_IDS]     = { .45f, .45f, .40f, .35f };
+	static const float pg[ZCD_NUM_IDS]     = { .35f, .22f, .12f, .05f };
+	static const float bfg[ZCD_NUM_IDS]    = { .40f, .30f, .20f, .10f };
+	static const float bfg_s[ZCD_NUM_IDS]  = { .50f, .45f, .30f, .15f };
+	static const float none[ZCD_NUM_IDS]   = { 0, 0, 0, 0 };
+	const float *d, *sp;
+
+	switch (weapon)
+	{
+		case WP_MACHINEGUN:			d = mg;		sp = none;	break;
+		case WP_SHOTGUN:			d = sg;		sp = none;	break;
+		case WP_GRENADE_LAUNCHER:	d = gl;		sp = gl_s;	break;
+		case WP_ROCKET_LAUNCHER:	d = rl;		sp = rl_s;	break;
+		case WP_LIGHTNING:			d = lg;		sp = none;	break;
+		case WP_RAILGUN:			d = rg;		sp = none;	break;
+		case WP_PLASMAGUN:			d = pg;		sp = none;	break;
+		case WP_BFG:				d = bfg;	sp = bfg_s;	break;
+		default:					return qfalse;
+	}
+
+	*direct = d[dist_id];
+	*splash = sp[dist_id];
+	return qtrue;
+}
+
+/*
+=============
 AccuracySetup
 
 Resets default data for accuracy statistics
@@ -1117,6 +1169,7 @@ void AccuracySetup(void)
 {
 	int weapon, dist_id, pitch_id;
 	float fires, shots, direct_hits, splash_hits;
+	float zone_direct_hits, zone_splash_hits, zone_splash_damage;
 	float direct_accuracy, splash_accuracy, splash_damage;
 	float base_attack_rate, pitch_attack_rate, attack_rate;
 	float actual_attack_time, potential_attack_time;
@@ -1200,12 +1253,22 @@ void AccuracySetup(void)
 				actual_attack_time = 1.0;
 				potential_attack_time = actual_attack_time / attack_rate;
 
-				// Create accuracy data for this specific zone
-				// FIXME: It would be nice to compute better default values
-				// for the weapon accuracies too, not just firing rates.
+				// Create accuracy data for this specific zone, with accuracy
+				// that depends on the weapon and distance where known
+				zone_direct_hits = direct_hits;
+				zone_splash_hits = splash_hits;
+				zone_splash_damage = splash_damage;
+				if (DefaultZoneAccuracy(weapon, dist_id, &direct_accuracy, &splash_accuracy))
+				{
+					zone_direct_hits = shots * direct_accuracy;
+					zone_splash_hits = shots * splash_accuracy;
+					if (shots < zone_direct_hits + zone_splash_hits)
+						zone_splash_hits = shots - zone_direct_hits;
+					zone_splash_damage = zone_splash_hits * ws->splash_damage * .5;
+				}
 				AccuracyCreate(&acc_default_weap_zone[weapon][dist_id][pitch_id],
-							   weapon, shots, direct_hits, splash_hits, splash_damage,
-							   actual_attack_time, potential_attack_time);
+							   weapon, shots, zone_direct_hits, zone_splash_hits,
+							   zone_splash_damage, actual_attack_time, potential_attack_time);
 
 			}
 		}

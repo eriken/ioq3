@@ -11,6 +11,7 @@
 #include "ai_vars.h"
 #include "ai_maingoal.h"
 
+#include "ai_accuracy.h"
 #include "ai_chat.h"
 #include "ai_client.h"
 #include "ai_command.h"
@@ -84,6 +85,7 @@ void BotSetGoalType(bot_state_t *bs, int type)
 		case GOAL_ASSAULT_ORDER:		bs->goal_value = GOAL_VALUE_LOW;		break;
 		case GOAL_HARVEST_CHOICE:		bs->goal_value = GOAL_VALUE_LOW;		break;
 		case GOAL_HARVEST_ORDER:		bs->goal_value = GOAL_VALUE_LOW;		break;
+		case GOAL_ARENA_WAIT:			bs->goal_value = GOAL_VALUE_NONE;		break;
 
 		default:
 		case GOAL_NONE:					bs->goal_value = GOAL_VALUE_NONE;		break;
@@ -142,6 +144,7 @@ void BotSetGoalType(bot_state_t *bs, int type)
 		case GOAL_ASSAULT_ORDER:		action = "Assault order";		break;
 		case GOAL_HARVEST_CHOICE:		action = "Harvest choice";		break;
 		case GOAL_HARVEST_ORDER:		action = "Harvest order";		break;
+		case GOAL_ARENA_WAIT:			action = "Waiting for the round";	break;
 
 		default:						action = "UNKNOWN";				break;
 	}
@@ -467,6 +470,43 @@ int BotGoalAttackChoice(bot_state_t *bs, bot_goal_t *goal)
 		return GOAL_NONE;
 
 	return GOAL_ATTACK_CHOICE;
+}
+
+/*
+==================
+BotGoalArenaWait
+
+Rocket Arena: during the countdown (and the pause after a round), hold
+position like a player waiting for "FIGHT!", facing the opponent when
+in view.
+==================
+*/
+int BotGoalArenaWait(bot_state_t *bs, bot_goal_t *goal)
+{
+	int opponent;
+
+	if (!RA3_BotHold(bs->client))
+		return GOAL_NONE;
+
+	opponent = RA3_BotOpponent(bs->client);
+	if (opponent >= 0)
+	{
+		vec3_t dir, angles;
+
+		if (BotEntityVisibleFast(bs, &g_entities[opponent]))
+			bs->face_entity = &g_entities[opponent];
+
+		// Ready the weapon for the opponent's range: weapon choice reads
+		// the last enemy's zone
+		VectorSubtract(g_entities[opponent].r.currentOrigin, bs->now.origin, dir);
+		vectoangles(dir, angles);
+		CombatZoneCreate(&bs->aim_zone, VectorLength(dir), AngleNormalize180(angles[PITCH]));
+	}
+
+	// Stand still
+	GoalReset(goal);
+	BotPathReset(&bs->main_path);
+	return GOAL_ARENA_WAIT;
 }
 
 /*
@@ -1691,6 +1731,10 @@ void BotComputeGoalCheckList(bot_state_t *bs)
 
 	// Getting air when underwater is always the highest priority
 	BotAddGoalCheck(bs, BotGoalAirChoice);
+
+	// Rocket Arena: hold position until the round starts
+	if (RA3_Active())
+		BotAddGoalCheck(bs, BotGoalArenaWait);
 
 	// Consider a capture goal if the game has carriable (capturable) objects
 	if (game_style & GS_CARRIER)

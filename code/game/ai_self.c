@@ -278,7 +278,12 @@ Returns the bot's estimate of the aim enemy's health, as defined as
 */
 int BotEnemyHealth(bot_state_t *bs)
 {
-	int health;
+	int health, armor;
+
+	// Rocket Arena: everyone starts a round with 100 health and 200 armor,
+	// which takes about 300 damage to get through
+	if (!bs->aim_enemy && RA3_Active())
+		return 100 / (1.0 - ARMOR_PROTECTION);
 
 	// Unskilled bots don't track health at all
 	if (!bs->aim_enemy || bs->settings.skill <= 1)
@@ -294,6 +299,19 @@ int BotEnemyHealth(bot_state_t *bs)
 	else
 		health = bs->enemy_health;
 
+
+	// Armor absorbs ARMOR_PROTECTION of each hit while it lasts, so the target
+	// can take this much more damage.  Very skilled bots know a player's armor
+	// like they know their health; in Rocket Arena everyone knows the loadout.
+	if ( bs->aim_enemy->client &&
+		 (bs->settings.skill >= 4 || RA3_Active()) )
+	{
+		armor = (bs->aim_enemy->client->ps.stats[STAT_ARMOR] / 25) * 25;
+		if (health + armor < health / (1.0 - ARMOR_PROTECTION))
+			health += armor;
+		else
+			health /= (1.0 - ARMOR_PROTECTION);
+	}
 
 	// Battlesuit prevents half damage, so that's like having double health
 	if (bs->aim_enemy->s.powerups & (1 << PW_BATTLESUIT))
