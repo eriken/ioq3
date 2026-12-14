@@ -231,6 +231,34 @@ static vec3_t	offsetFirst  = {0, 0, 74};
 static vec3_t	offsetSecond = {-10, 60, 54};
 static vec3_t	offsetThird  = {-19, -60, 45};
 
+/*
+==================
+PodiumOrigin
+
+In front of and below the intermission camera, but never under the floor:
+some cameras, Team Arena's among them, sit lower than the podium's drop, and
+an entity buried in the floor is not sent to the client. The podium model's
+origin is at its base.
+==================
+*/
+static void PodiumOrigin( vec3_t origin ) {
+	vec3_t		forward, start;
+	trace_t		tr;
+
+	AngleVectors( level.intermission_angle, forward, NULL, NULL );
+	VectorMA( level.intermission_origin, trap_Cvar_VariableIntegerValue( "g_podiumDist" ), forward, origin );
+	origin[2] -= trap_Cvar_VariableIntegerValue( "g_podiumDrop" );
+
+	VectorCopy( origin, start );
+	start[2] = level.intermission_origin[2];
+	if ( start[2] > origin[2] ) {
+		trap_Trace( &tr, start, NULL, NULL, origin, ENTITYNUM_NONE, MASK_SOLID );
+		if ( !tr.startsolid && tr.fraction < 1.0f ) {
+			origin[2] = tr.endpos[2];
+		}
+	}
+}
+
 static void PodiumPlacementThink( gentity_t *podium ) {
 	vec3_t		vec;
 	vec3_t		origin;
@@ -238,9 +266,7 @@ static void PodiumPlacementThink( gentity_t *podium ) {
 
 	podium->nextthink = level.time + 100;
 
-	AngleVectors( level.intermission_angle, vec, NULL, NULL );
-	VectorMA( level.intermission_origin, trap_Cvar_VariableIntegerValue( "g_podiumDist" ), vec, origin );
-	origin[2] -= trap_Cvar_VariableIntegerValue( "g_podiumDrop" );
+	PodiumOrigin( origin );
 	G_SetOrigin( podium, origin );
 
 	if( podium1 ) {
@@ -304,9 +330,7 @@ static gentity_t *SpawnPodium( void ) {
 	podium->r.contents = CONTENTS_SOLID;
 	podium->s.modelindex = G_ModelIndex( SP_PODIUM_MODEL );
 
-	AngleVectors( level.intermission_angle, vec, NULL, NULL );
-	VectorMA( level.intermission_origin, trap_Cvar_VariableIntegerValue( "g_podiumDist" ), vec, origin );
-	origin[2] -= trap_Cvar_VariableIntegerValue( "g_podiumDrop" );
+	PodiumOrigin( origin );
 	G_SetOrigin( podium, origin );
 
 	VectorSubtract( level.intermission_origin, podium->r.currentOrigin, vec );

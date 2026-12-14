@@ -130,7 +130,9 @@ void CG_LoadingClient( int clientNum ) {
 	Q_strncpyz( personality, Info_ValueForKey( info, "n" ), sizeof(personality) );
 	Q_CleanStr( personality );
 
-	if( cgs.gametype == GT_SINGLE_PLAYER ) {
+	// Team Arena's bots have no announcement of their name
+	if( cgs.gametype == GT_SINGLE_PLAYER &&
+		trap_FS_FOpenFile( va( "sound/player/announce/%s.wav", personality ), NULL, FS_READ ) > 0 ) {
 		trap_S_RegisterSound( va( "sound/player/announce/%s.wav", personality ), qtrue );
 	}
 

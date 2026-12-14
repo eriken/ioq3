@@ -147,7 +147,7 @@ static void UI_SPPostgameMenu_NextEvent( void* ptr, int event ) {
 		level = currentLevel;
 	}
 
-	arenaInfo = UI_GetArenaInfoByNumber( level );
+	arenaInfo = UI_GetArenaInfoByLevel( level );
 	if ( !arenaInfo ) {
 		return;
 	}
@@ -354,7 +354,8 @@ static void UI_SPPostgameMenu_MenuDraw( void ) {
 				return;
 			}
 		}
-		else if( postgameMenuInfo.won > -1 && UI_ShowTierVideo( postgameMenuInfo.won + 1 )) {
+		// no video after the bonus tier
+		else if( postgameMenuInfo.won > -1 && postgameMenuInfo.won <= postgameMenuInfo.lastTier && UI_ShowTierVideo( postgameMenuInfo.won + 1 )) {
 			if( postgameMenuInfo.won == postgameMenuInfo.lastTier ) {
 				trap_Cvar_Set( "nextmap", "" );
 				trap_Cmd_ExecuteText( EXEC_APPEND, "disconnect; cinematic end.RoQ\n" );
@@ -523,7 +524,7 @@ void UI_SPPostgameMenu_f( void ) {
 	}
 	Q_strncpyz( arenainfo, arena, sizeof(arenainfo) );
 
-	postgameMenuInfo.level = atoi( Info_ValueForKey( arenainfo, "num" ) );
+	postgameMenuInfo.level = UI_GetArenaLevel( arenainfo );
 
 	postgameMenuInfo.numClients = atoi( UI_Argv( 1 ) );
 	playerClientNum = atoi( UI_Argv( 2 ) );

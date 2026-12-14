@@ -112,6 +112,7 @@ static int	currentSet;
 static int	currentGame;
 static int	trainingTier;
 static int	finalTier;
+static int	bonusTier;		// after the final, -1 without Team Arena
 static int	minTier;
 static int	maxTier;
 
@@ -317,12 +318,12 @@ static void UI_SPLevelMenu_SetMenuItems( void ) {
 
 		for ( n = 0; n < 4; n++ ) {
 			level = selectedArenaSet * ARENAS_PER_TIER + n;
-			arenaInfo = UI_GetArenaInfoByNumber( level );
+			arenaInfo = UI_GetArenaInfoByLevel( level );
 			UI_SPLevelMenu_SetMenuArena( n, level, arenaInfo );
 		}
 
 		if( selectedArena != -1 ) {
-			levelMenuInfo.selectedArenaInfo = UI_GetArenaInfoByNumber( selectedArenaSet * ARENAS_PER_TIER + selectedArena );
+			levelMenuInfo.selectedArenaInfo = UI_GetArenaInfoByLevel( selectedArenaSet * ARENAS_PER_TIER + selectedArena );
 		}
 	}
 
@@ -360,7 +361,7 @@ static void UI_SPLevelMenu_LevelEvent( void* ptr, int notification ) {
 	}
 
 	selectedArena = ((menucommon_s*)ptr)->id - ID_PICTURE0;
-	levelMenuInfo.selectedArenaInfo = UI_GetArenaInfoByNumber( selectedArenaSet * ARENAS_PER_TIER + selectedArena );
+	levelMenuInfo.selectedArenaInfo = UI_GetArenaInfoByLevel( selectedArenaSet * ARENAS_PER_TIER + selectedArena );
 	UI_SPLevelMenu_SetBots();
 
 	trap_Cvar_SetValue( "ui_spSelection", selectedArenaSet * ARENAS_PER_TIER + selectedArena );
@@ -561,7 +562,12 @@ static void UI_SPLevelMenu_MenuDraw( void ) {
 		}
 	}
 
-	UI_DrawProportionalString( 18, 38, va( "Tier %i", selectedArenaSet + 1 ), UI_LEFT|UI_SMALLFONT, color_orange );
+	if( selectedArenaSet == bonusTier ) {
+		UI_DrawProportionalString( 18, 38, "Bonus", UI_LEFT|UI_SMALLFONT, color_orange );
+	}
+	else {
+		UI_DrawProportionalString( 18, 38, va( "Tier %i", selectedArenaSet + 1 ), UI_LEFT|UI_SMALLFONT, color_orange );
+	}
 
 	for ( n = 0; n < levelMenuInfo.numMaps; n++ ) {
 		x = levelMenuInfo.item_maps[n].generic.x;
@@ -903,8 +909,13 @@ void UI_SPLevelMenu( void ) {
 
 	finalTier = UI_GetNumSPTiers();
 	arenaInfo = UI_GetSpecialArenaInfo( "final" );
+	bonusTier = -1;
 	if( arenaInfo ) {
 		maxTier = finalTier;
+		if( UI_GetBonusLevel() >= 0 ) {
+			bonusTier = UI_GetBonusLevel() / ARENAS_PER_TIER;
+			maxTier = bonusTier;
+		}
 	}
 	else {
 		maxTier = finalTier - 1;

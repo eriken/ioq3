@@ -741,6 +741,9 @@ typedef enum {
 } awardType_t;
 
 const char *UI_GetArenaInfoByNumber( int num );
+const char *UI_GetArenaInfoByLevel( int level );
+int UI_GetArenaLevel( const char *arenaInfo );
+int UI_GetBonusLevel( void );
 const char *UI_GetArenaInfoByMap( const char *map );
 const char *UI_GetSpecialArenaInfo( const char *tag );
 int UI_GetNumArenas( void );

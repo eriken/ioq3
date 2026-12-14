@@ -1010,6 +1010,39 @@ void FindIntermissionPoint( void ) {
 		}
 	}
 
+	// the single player podium stands in front of the camera, out of sight if it
+	// tilts much: Team Arena's maps, made without a podium, have cameras that do
+	if ( g_gametype.integer == GT_SINGLE_PLAYER ) {
+		float	pitch = AngleNormalize180( level.intermission_angle[PITCH] );
+
+		if ( pitch > 10 ) {
+			pitch = 10;
+		} else if ( pitch < -10 ) {
+			pitch = -10;
+		}
+		level.intermission_angle[PITCH] = pitch;
+
+		// and it stands g_podiumDrop below the camera: lift a camera that sits
+		// lower than that above the floor, as far as the ceiling allows
+		{
+			trace_t	tr;
+			vec3_t	end;
+			float	lift;
+
+			VectorCopy( level.intermission_origin, end );
+			end[2] -= 4096;
+			trap_Trace( &tr, level.intermission_origin, NULL, NULL, end, ENTITYNUM_NONE, MASK_SOLID );
+			lift = g_podiumDrop.integer - ( level.intermission_origin[2] - tr.endpos[2] );
+			if ( !tr.startsolid && tr.fraction < 1.0f && lift > 0 ) {
+				VectorCopy( level.intermission_origin, end );
+				end[2] += lift + 8;
+				trap_Trace( &tr, level.intermission_origin, NULL, NULL, end, ENTITYNUM_NONE, MASK_SOLID );
+				if ( tr.endpos[2] - 8 > level.intermission_origin[2] ) {
+					level.intermission_origin[2] = tr.endpos[2] - 8;
+				}
+			}
+		}
+	}
 }
 
 /*

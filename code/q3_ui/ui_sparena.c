@@ -33,7 +33,7 @@ void UI_SPArena_Start( const char *arenaInfo ) {
 		trap_Cvar_SetValue( "sv_maxclients", 8 );
 	}
 
-	level = atoi( Info_ValueForKey( arenaInfo, "num" ) );
+	level = UI_GetArenaLevel( arenaInfo );
 	txt = Info_ValueForKey( arenaInfo, "special" );
 	if( txt[0] ) {
 		if( Q_stricmp( txt, "training" ) == 0 ) {

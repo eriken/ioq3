@@ -729,6 +729,13 @@ qboolean	BG_PlayerTouchesItem( playerState_t *ps, entityState_t *item, int atTim
 #define MAX_BOTS			1024
 #define MAX_BOTS_TEXT		8192
 
+// Team Arena's duel maps: a bonus tier of the single player ladder
+int			BG_BonusArena( const char *map );
+const char	*BG_BonusArenaBot( int index );
+
+// Team Arena's bot list, which the base game's scripts/bots.txt hides
+#define TEAMARENA_BOTS_FILE	"scripts/teamarena~/bots.txt"
+
 
 // Kamikaze
 

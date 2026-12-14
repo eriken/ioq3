@@ -1610,3 +1610,41 @@ void BG_PlayerStateToEntityStateExtraPolate( playerState_t *ps, entityState_t *s
 	s->loopSound = ps->loopSound;
 	s->generic1 = ps->generic1;
 }
+
+
+/*
+==============
+BG_BonusArena
+
+Team Arena's four duel maps make a bonus tier of the single player ladder,
+after the final, each against the opponent Team Arena gave it. Returns the
+map's place in the tier, or -1.
+==============
+*/
+static const struct {
+	const char	*map;
+	const char	*bot;
+} bg_bonusArenas[ARENAS_PER_TIER] = {
+	{ "mptourney1", "fritzkrieg" },
+	{ "mptourney2", "pi" },
+	{ "mptourney3", "janet" },
+	{ "mptourney4", "james" }
+};
+
+int BG_BonusArena( const char *map ) {
+	int		i;
+
+	for ( i = 0; i < ARENAS_PER_TIER; i++ ) {
+		if ( !Q_stricmp( map, bg_bonusArenas[i].map ) ) {
+			return i;
+		}
+	}
+	return -1;
+}
+
+const char *BG_BonusArenaBot( int index ) {
+	if ( index < 0 || index >= ARENAS_PER_TIER ) {
+		return "";
+	}
+	return bg_bonusArenas[index].bot;
+}

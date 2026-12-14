@@ -182,6 +182,28 @@ static void G_LoadArenas( void ) {
 	for( n = 0; n < g_numArenas; n++ ) {
 		Info_SetValueForKey( g_arenaInfos[n], "num", va( "%i", n ) );
 	}
+
+	// the single player bonus tier: Team Arena's duel maps list no opponent
+	for( n = 0; n < g_numArenas; n++ ) {
+		char	info[MAX_INFO_STRING];
+		char	*copy;
+		int		bonus;
+
+		bonus = BG_BonusArena( Info_ValueForKey( g_arenaInfos[n], "map" ) );
+		if( bonus < 0 || *Info_ValueForKey( g_arenaInfos[n], "bots" ) ) {
+			continue;
+		}
+		Q_strncpyz( info, g_arenaInfos[n], sizeof( info ) );
+		Info_SetValueForKey( info, "bots", BG_BonusArenaBot( bonus ) );
+		if( !*Info_ValueForKey( info, "fraglimit" ) ) {
+			Info_SetValueForKey( info, "fraglimit", "10" );
+		}
+		copy = G_Alloc( strlen( info ) + 1 );
+		if( copy ) {
+			strcpy( copy, info );
+			g_arenaInfos[n] = copy;
+		}
+	}
 }
 
 
@@ -935,7 +957,7 @@ static void G_LoadBots( void ) {
 	char		filename[128];
 	char		dirlist[1024];
 	char*		dirptr;
-	int			i;
+	int			i, n;
 	int			dirlen;
 
 	if ( !trap_Cvar_VariableIntegerValue( "bot_enable" ) ) {
@@ -952,6 +974,11 @@ static void G_LoadBots( void ) {
 		G_LoadBotsFromFile("scripts/bots.txt");
 	}
 
+	// Team Arena's bots, behind the base game's list of the same name
+	if( !*botsFile.string && trap_FS_FOpenFile( TEAMARENA_BOTS_FILE, NULL, FS_READ ) > 0 ) {
+		G_LoadBotsFromFile( TEAMARENA_BOTS_FILE );
+	}
+
 	// get all bots from .bot files
 	numdirs = trap_FS_GetFileList("scripts", ".bot", dirlist, 1024 );
 	dirptr  = dirlist;
@@ -961,6 +988,22 @@ static void G_LoadBots( void ) {
 		strcat(filename, dirptr);
 		G_LoadBotsFromFile(filename);
 	}
+
+	// a bot listed twice keeps its first entry
+	for( i = 0, n = 0; i < g_numBots; i++ ) {
+		int j;
+
+		for( j = 0; j < n; j++ ) {
+			if( !Q_stricmp( Info_ValueForKey( g_botInfos[j], "name" ), Info_ValueForKey( g_botInfos[i], "name" ) ) ) {
+				break;
+			}
+		}
+		if( j == n ) {
+			g_botInfos[n++] = g_botInfos[i];
+		}
+	}
+	g_numBots = n;
+
 	trap_Print( va( "%i bots parsed\n", g_numBots ) );
 }
 

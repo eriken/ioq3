@@ -41,6 +41,7 @@ static char		*ui_arenaInfos[MAX_ARENAS];
 
 static int		ui_numSinglePlayerArenas;
 static int		ui_numSpecialSinglePlayerArenas;
+static int		ui_numBonusArenas;		// Team Arena's duels, after the final
 
 static char		memoryPool[POOLSIZE];
 static int		allocPoint, outOfMemory;
@@ -175,7 +176,7 @@ static void UI_LoadArenas( void ) {
 	int			dirlen;
 	char		*type;
 	char		*tag;
-	int			singlePlayerNum, specialNum, otherNum;
+	int			singlePlayerNum, specialNum, bonusNum, otherNum;
 
 	ui_numArenas = 0;
 
@@ -214,6 +215,39 @@ static void UI_LoadArenas( void ) {
 		}
 	}
 	ui_numArenas = i;
+
+	// the bonus tier, all of it or none: Team Arena's duel maps, each with
+	// the opponent Team Arena gave it, see BG_BonusArena
+	ui_numBonusArenas = 0;
+	for( n = 0; n < ui_numArenas; n++ ) {
+		if( BG_BonusArena( Info_ValueForKey( ui_arenaInfos[n], "map" ) ) >= 0 ) {
+			ui_numBonusArenas++;
+		}
+	}
+	if( ui_numBonusArenas != ARENAS_PER_TIER ) {
+		ui_numBonusArenas = 0;
+	}
+	for( n = 0; n < ui_numArenas && ui_numBonusArenas; n++ ) {
+		char	info[MAX_INFO_STRING];
+		char	*copy;
+		int		bonus;
+
+		bonus = BG_BonusArena( Info_ValueForKey( ui_arenaInfos[n], "map" ) );
+		if( bonus < 0 ) {
+			continue;
+		}
+		Q_strncpyz( info, ui_arenaInfos[n], sizeof( info ) );
+		Info_SetValueForKey( info, "bonus", va( "%i", bonus ) );
+		if( !*Info_ValueForKey( info, "bots" ) ) {
+			Info_SetValueForKey( info, "bots", BG_BonusArenaBot( bonus ) );
+		}
+		// room for "num", set below
+		copy = UI_Alloc( strlen( info ) + strlen( "\\num\\" ) + strlen( va( "%d", MAX_ARENAS ) ) + 1 );
+		if( copy ) {
+			strcpy( copy, info );
+			ui_arenaInfos[n] = copy;
+		}
+	}
 
 	trap_Print( va( "%i arenas parsed\n", ui_numArenas ) );
 	if (outOfMemory) trap_Print(S_COLOR_YELLOW"WARNING: not enough memory in pool to load all arenas\n");
@@ -256,8 +290,15 @@ static void UI_LoadArenas( void ) {
 	// go through once more and assign number to the levels
 	singlePlayerNum = 0;
 	specialNum = singlePlayerNum + ui_numSinglePlayerArenas;
-	otherNum = specialNum + ui_numSpecialSinglePlayerArenas;
+	bonusNum = specialNum + ui_numSpecialSinglePlayerArenas;
+	otherNum = bonusNum + ui_numBonusArenas;
 	for( n = 0; n < ui_numArenas; n++ ) {
+		tag = Info_ValueForKey( ui_arenaInfos[n], "bonus" );
+		if( *tag ) {
+			Info_SetValueForKey( ui_arenaInfos[n], "num", va( "%i", bonusNum + atoi( tag ) ) );
+			continue;
+		}
+
 		// determine type
 		type = Info_ValueForKey( ui_arenaInfos[n], "type" );
 
@@ -302,6 +343,56 @@ const char *UI_GetArenaInfoByNumber( int num ) {
 	}
 
 	return NULL;
+}
+
+
+/*
+===============
+UI_GetBonusLevel
+
+The ladder's levels are numbered by tier, ARENAS_PER_TIER to a tier; the
+bonus tier comes after the final's, so its levels are not the arena numbers.
+Returns the first bonus level, or -1 without a bonus tier.
+===============
+*/
+int UI_GetBonusLevel( void ) {
+	if( !ui_numBonusArenas ) {
+		return -1;
+	}
+	return ( UI_GetNumSPTiers() + 1 ) * ARENAS_PER_TIER;
+}
+
+
+/*
+===============
+UI_GetArenaLevel
+
+The ladder level an arena is played and scored as.
+===============
+*/
+int UI_GetArenaLevel( const char *arenaInfo ) {
+	const char	*bonus;
+
+	bonus = Info_ValueForKey( arenaInfo, "bonus" );
+	if( *bonus && ui_numBonusArenas ) {
+		return UI_GetBonusLevel() + atoi( bonus );
+	}
+	return atoi( Info_ValueForKey( arenaInfo, "num" ) );
+}
+
+
+/*
+===============
+UI_GetArenaInfoByLevel
+===============
+*/
+const char *UI_GetArenaInfoByLevel( int level ) {
+	int		first = UI_GetBonusLevel();
+
+	if( first >= 0 && level >= first && level < first + ui_numBonusArenas ) {
+		return UI_GetArenaInfoByNumber( ui_numSinglePlayerArenas + ui_numSpecialSinglePlayerArenas + level - first );
+	}
+	return UI_GetArenaInfoByNumber( level );
 }
 
 
@@ -380,7 +471,7 @@ static void UI_LoadBots( void ) {
 	char		filename[128];
 	char		dirlist[1024];
 	char*		dirptr;
-	int			i;
+	int			i, n;
 	int			dirlen;
 
 	ui_numBots = 0;
@@ -393,6 +484,11 @@ static void UI_LoadBots( void ) {
 		UI_LoadBotsFromFile("scripts/bots.txt");
 	}
 
+	// Team Arena's bots, behind the base game's list of the same name
+	if( !*botsFile.string && trap_FS_FOpenFile( TEAMARENA_BOTS_FILE, NULL, FS_READ ) > 0 ) {
+		UI_LoadBotsFromFile( TEAMARENA_BOTS_FILE );
+	}
+
 	// get all bots from .bot files
 	numdirs = trap_FS_GetFileList("scripts", ".bot", dirlist, 1024 );
 	dirptr  = dirlist;
@@ -402,6 +498,22 @@ static void UI_LoadBots( void ) {
 		strcat(filename, dirptr);
 		UI_LoadBotsFromFile(filename);
 	}
+
+	// a bot listed twice keeps its first entry
+	for( i = 0, n = 0; i < ui_numBots; i++ ) {
+		int j;
+
+		for( j = 0; j < n; j++ ) {
+			if( !Q_stricmp( Info_ValueForKey( ui_botInfos[j], "name" ), Info_ValueForKey( ui_botInfos[i], "name" ) ) ) {
+				break;
+			}
+		}
+		if( j == n ) {
+			ui_botInfos[n++] = ui_botInfos[i];
+		}
+	}
+	ui_numBots = n;
+
 	trap_Print( va( "%i bots parsed\n", ui_numBots ) );
 }
 
@@ -702,7 +814,24 @@ int UI_GetCurrentGame( void ) {
 	if( !info ) {
 		return -1;
 	}
-	return atoi( Info_ValueForKey( info, "num" ) );
+	level = atoi( Info_ValueForKey( info, "num" ) );
+
+	// beating the final opens the bonus tier
+	if( ui_numBonusArenas ) {
+		UI_GetBestScore( level, &rank, &skill );
+		if ( rank == 1 ) {
+			int		first = UI_GetBonusLevel();
+
+			for( level = first; level < first + ui_numBonusArenas; level++ ) {
+				UI_GetBestScore( level, &rank, &skill );
+				if ( !rank || rank > 1 ) {
+					return level;
+				}
+			}
+			return first + ui_numBonusArenas - 1;
+		}
+	}
+	return level;
 }
 
 
@@ -781,6 +910,10 @@ void UI_SPUnlock_f( void ) {
 	// update scores
 	for( level = 0; level < ui_numSinglePlayerArenas + ui_numSpecialSinglePlayerArenas; level++ ) {
 		Com_sprintf( arenaKey, sizeof( arenaKey ), "l%i", level );
+		Info_SetValueForKey( scores, arenaKey, "1" );
+	}
+	for( level = 0; level < ui_numBonusArenas; level++ ) {
+		Com_sprintf( arenaKey, sizeof( arenaKey ), "l%i", UI_GetBonusLevel() + level );
 		Info_SetValueForKey( scores, arenaKey, "1" );
 	}
 	trap_Cvar_Set( "g_spScores1", scores );
