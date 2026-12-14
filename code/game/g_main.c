@@ -82,7 +82,7 @@ vmCvar_t	pmove_msec;
 vmCvar_t	g_rankings;
 vmCvar_t	g_listEntity;
 vmCvar_t	g_localTeamPref;
-#ifdef MISSIONPACK
+#ifdef TEAMARENA
 vmCvar_t	g_obeliskHealth;
 vmCvar_t	g_obeliskRegenPeriod;
 vmCvar_t	g_obeliskRegenAmount;
@@ -158,7 +158,7 @@ static cvarTable_t		gameCvarTable[] = {
 	{ &g_allowVote, "g_allowVote", "1", CVAR_ARCHIVE, 0, qfalse },
 	{ &g_listEntity, "g_listEntity", "0", 0, 0, qfalse },
 
-#ifdef MISSIONPACK
+#ifdef TEAMARENA
 	{ &g_obeliskHealth, "g_obeliskHealth", "2500", 0, 0, qfalse },
 	{ &g_obeliskRegenPeriod, "g_obeliskRegenPeriod", "1", 0, 0, qfalse },
 	{ &g_obeliskRegenAmount, "g_obeliskRegenAmount", "15", 0, 0, qfalse },
@@ -315,10 +315,38 @@ void G_FindTeams( void ) {
 	G_Printf ("%i teams with %i entities\n", c, c2);
 }
 
+#ifdef TEAMARENA
+/*
+================
+G_TeamArenaInstalled
+
+Team Arena's maps, models and sounds are loaded under the base game when
+it's installed (see FS_Startup). Its map list tells whether they are.
+================
+*/
+qboolean G_TeamArenaInstalled( void ) {
+	static int installed = -1;
+	fileHandle_t f;
+
+	if ( installed < 0 ) {
+		installed = trap_FS_FOpenFile( "scripts/missionpack.arena", &f, FS_READ ) > 0;
+		if ( f ) {
+			trap_FS_FCloseFile( f );
+		}
+	}
+	return installed;
+}
+#endif
+
 void G_RemapTeamShaders( void ) {
-#ifdef MISSIONPACK
+#ifdef TEAMARENA
 	char string[1024];
 	float f = level.time * 0.001;
+
+	// Team Arena's team banners, named after g_redteam and g_blueteam
+	if ( !G_TeamArenaInstalled() ) {
+		return;
+	}
 	Com_sprintf( string, sizeof(string), "team_icon/%s_red", g_redteam.string );
 	AddRemap("textures/ctf2/redteam01", string, f); 
 	AddRemap("textures/ctf2/redteam02", string, f); 

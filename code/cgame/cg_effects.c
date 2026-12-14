@@ -202,7 +202,7 @@ void CG_SpawnEffect( vec3_t org ) {
 }
 
 
-#ifdef MISSIONPACK
+#ifdef TEAMARENA
 /*
 ===============
 CG_LightningBoltBeam

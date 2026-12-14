@@ -2305,7 +2305,7 @@ static void CG_DrawAmmoWarning( void ) {
 }
 
 
-#ifdef MISSIONPACK
+#ifdef TEAMARENA
 /*
 =================
 CG_DrawProxWarning
@@ -2567,7 +2567,7 @@ static void CG_Draw2D(stereoFrame_t stereoFrame)
       
 			CG_DrawAmmoWarning();
 
-#ifdef MISSIONPACK
+#ifdef TEAMARENA
 			CG_DrawProxWarning();
 #endif      
 			if(stereoFrame == STEREO_CENTER)

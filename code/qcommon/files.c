@@ -232,6 +232,11 @@ typedef struct {
 	qboolean		teamArena;					// Team Arena pak loaded under baseq3
 } pack_t;
 
+// Team Arena has its own copy of some .shader files the base game also has
+// (gfx.shader, sky.shader, ...), with shaders the base copy lacks. Those are
+// listed as "<dir>/teamarena~/<name>" and read from Team Arena's paks only.
+#define TA_SHADOWED_DIR		"teamarena~"
+
 typedef struct {
 	char		path[MAX_OSPATH];		// c:\quake3
 	char		fullpath[MAX_OSPATH];		// c:\quake3\baseq3
@@ -1330,6 +1335,32 @@ long FS_FOpenFileRead(const char *filename, fileHandle_t *file, qboolean uniqueF
 		Com_Error(ERR_FATAL, "Filesystem call made without initialization");
 
 	isLocalConfig = !strcmp(filename, "autoexec.cfg") || !strcmp(filename, Q3CONFIG_CFG);
+
+	// Team Arena's copy of a file the base game also has
+	{
+		const char *mark = strstr( filename, "/" TA_SHADOWED_DIR "/" );
+		char realName[MAX_QPATH];
+
+		if ( mark && mark - filename < MAX_QPATH ) {
+			Q_strncpyz( realName, filename, mark - filename + 2 );
+			Q_strcat( realName, sizeof( realName ), mark + strlen( "/" TA_SHADOWED_DIR "/" ) );
+			for ( search = fs_searchpaths; search; search = search->next ) {
+				if ( !search->pack || !search->pack->teamArena ) {
+					continue;
+				}
+				len = FS_FOpenFileReadDir( realName, search, file, uniqueFILE, qfalse );
+				if ( file == NULL ? len > 0 : ( len >= 0 && *file ) ) {
+					return len;
+				}
+			}
+			if ( file ) {
+				*file = 0;
+				return -1;
+			}
+			return 0;
+		}
+	}
+
 	for(search = fs_searchpaths; search; search = search->next)
 	{
 		// autoexec.cfg and q3config.cfg can only be loaded outside of pk3 files.
@@ -2245,6 +2276,7 @@ char **FS_ListFilteredFiles( const char *path, const char *extension,
 	fileInPack_t	*buildBuffer;
 	char			zpath[MAX_ZPATH];
 	int				teamArenaStart;
+	qboolean		shaderList;
 
 	if ( !fs_searchpaths ) {
 		Com_Error( ERR_FATAL, "Filesystem call made without initialization" );
@@ -2267,6 +2299,7 @@ char **FS_ListFilteredFiles( const char *path, const char *extension,
 	FS_ReturnPath(path, zpath, &pathDepth);
 
 	teamArenaStart = -1;
+	shaderList = !Q_stricmp( extension, ".shader" );
 
 	//
 	// search through the path, one element at a time, adding to list
@@ -2332,7 +2365,16 @@ char **FS_ListFilteredFiles( const char *path, const char *extension,
 					}
 
 					// unique the match
-					nfiles = FS_AddFileToList( name + pathSkip, list, nfiles );
+					{
+						int n = FS_AddFileToList( name + pathSkip, list, nfiles );
+
+						// a Team Arena .shader file the base game also has:
+						// list Team Arena's copy too, see TA_SHADOWED_DIR
+						if ( n == nfiles && pak->teamArena && shaderList ) {
+							n = FS_AddFileToList( va( "%s/%s", TA_SHADOWED_DIR, name + pathSkip ), list, n );
+						}
+						nfiles = n;
+					}
 				}
 			}
 		} else if (search->dir) { // scan for files in the filesystem
@@ -2358,10 +2400,10 @@ char **FS_ListFilteredFiles( const char *path, const char *extension,
 	}
 
 	// The renderer lets the shader from the last-listed file win when two
-	// files define the same name, so Team Arena-only .shader files go first:
+	// files define the same name, so Team Arena's .shader files go first:
 	// base game shaders keep winning (its console, for one). Other lists
 	// keep search-path order, so Team Arena maps come after base ones.
-	if ( teamArenaStart > 0 && teamArenaStart < nfiles && !Q_stricmp( extension, ".shader" ) ) {
+	if ( teamArenaStart > 0 && teamArenaStart < nfiles && shaderList ) {
 		char	*moved[MAX_FOUND_FILES];
 		int		numMoved = nfiles - teamArenaStart;
 

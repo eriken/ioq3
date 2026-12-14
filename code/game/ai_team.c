@@ -130,7 +130,7 @@ int BotSortTeamMatesByBaseTravelTime(bot_state_t *bs, int *teammates, int maxtea
 	int traveltimes[MAX_CLIENTS];
 	bot_goal_t *goal = NULL;
 
-#ifdef MISSIONPACK
+#ifdef TEAMARENA
 	if (gametype == GT_CTF || gametype == GT_1FCTF)
 #else
 	if (gametype == GT_CTF)
@@ -141,7 +141,7 @@ int BotSortTeamMatesByBaseTravelTime(bot_state_t *bs, int *teammates, int maxtea
 		else
 			goal = &ctf_blueflag;
 	}
-#ifdef MISSIONPACK
+#ifdef TEAMARENA
 	else {
 		if (BotTeam(bs) == TEAM_RED)
 			goal = &redobelisk;
@@ -933,7 +933,7 @@ void BotTeamOrders(bot_state_t *bs) {
 	}
 }
 
-#ifdef MISSIONPACK
+#ifdef TEAMARENA
 
 /*
 ==================
@@ -2014,7 +2014,7 @@ void BotTeamAI(bot_state_t *bs) {
 			}
 			break;
 		}
-#ifdef MISSIONPACK
+#ifdef TEAMARENA
 		case GT_1FCTF:
 		{
 			if (bs->numteammates != numteammates || bs->flagstatuschanged || bs->forceorders) {

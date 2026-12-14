@@ -250,7 +250,7 @@ void CG_DrawInformation( void ) {
 	case GT_CTF:
 		s = "Capture The Flag";
 		break;
-#ifdef MISSIONPACK
+#ifdef TEAMARENA
 	case GT_1FCTF:
 		s = "One Flag CTF";
 		break;

@@ -536,7 +536,7 @@ static void CG_AddSpriteExplosion( localEntity_t *le ) {
 }
 
 
-#ifdef MISSIONPACK
+#ifdef TEAMARENA
 /*
 ====================
 CG_AddKamikaze
@@ -860,7 +860,7 @@ void CG_AddLocalEntities( void ) {
 			CG_AddScorePlum( le );
 			break;
 
-#ifdef MISSIONPACK
+#ifdef TEAMARENA
 		case LE_KAMIKAZE:
 			CG_AddKamikaze( le );
 			break;
