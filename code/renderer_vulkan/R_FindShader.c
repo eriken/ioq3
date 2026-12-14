@@ -235,9 +235,9 @@ shader_t* R_FindShader( const char *name, int lightmapIndex, qboolean mipRawImag
 
             if ( !ParseShader( &shaderText ) )
             {
-                // had errors, so use default shader
+                // had errors (ParseShader warns about those), or no stages,
+                // like textures/common/clip: use the default shader
                 R_SetDefaultShader( );
-                ri.Printf( PRINT_WARNING, "ParseShader: %s had errors\n", strippedName );
             }
 
             return FinishShader();

@@ -344,7 +344,7 @@ void G_RemapTeamShaders( void ) {
 	float f = level.time * 0.001;
 
 	// Team Arena's team banners, named after g_redteam and g_blueteam
-	if ( !G_TeamArenaInstalled() ) {
+	if ( !G_TeamArenaInstalled() || !g_redteam.string[0] || !g_blueteam.string[0] ) {
 		return;
 	}
 	Com_sprintf( string, sizeof(string), "team_icon/%s_red", g_redteam.string );
