@@ -6,6 +6,11 @@ two sides fight with a full loadout, the winning side stays and the losers
 go to the back of the queue. In a match, `\arena` lists the arenas and
 `\arena <n>` moves you to one; bots follow you.
 
+While you wait your turn, the camera follows the fight and the screen
+shows your place in line. To watch without taking turns, choose Sit Out in
+the Esc menu (or `\sitout`); Join Fight puts you back at the end of the
+line. Sitting out mid-fight loses the round for your side.
+
 Sides grow with the arena, judged by its spawn points: 1v1 up to 7, 2v2 up
 to 15, 3v3 up to 29, 4v4 above that. With fewer players, sides shrink to
 fit. In team rounds the sides wear red and blue skins and can't hurt each

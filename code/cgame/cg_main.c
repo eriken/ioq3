@@ -1879,6 +1879,8 @@ void CG_Init( int serverMessageNum, int serverCommandSequence, int clientNum ) {
 	memset( cg_entities, 0, sizeof(cg_entities) );
 	memset( cg_weapons, 0, sizeof(cg_weapons) );
 	memset( cg_items, 0, sizeof(cg_items) );
+	cg.ra3Queue = -2;
+	trap_Cvar_Set( "ui_ra3SitOut", "0" );
 
 	cg.clientNum = clientNum;
 

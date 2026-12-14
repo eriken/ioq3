@@ -47,6 +47,7 @@ INGAME MENU
 #define ID_RESUME				18
 #define ID_TEAMORDERS			19
 #define ID_ARENA				20
+#define ID_SITOUT				21
 
 
 typedef struct {
@@ -148,6 +149,11 @@ void InGame_Event( void *ptr, int notification ) {
 		UI_TeamOrdersMenu();
 		break;
 
+	case ID_SITOUT:
+		trap_Cmd_ExecuteText( EXEC_APPEND, "cmd sitout\n" );
+		UI_ForceMenuOff();
+		break;
+
 	case ID_RESUME:
 		UI_PopMenu();
 		break;
@@ -236,7 +242,12 @@ void InGame_MenuInit( void ) {
 	s_ingame.teamorders.string				= "TEAM ORDERS";
 	s_ingame.teamorders.color				= color_red;
 	s_ingame.teamorders.style				= UI_CENTER|UI_SMALLFONT;
-	if( !(trap_Cvar_VariableValue( "g_gametype" ) >= GT_TEAM) ) {
+	if( UI_ArenaCount() > 0 ) {
+		// Rocket Arena: spectating is a choice, out of the queue
+		s_ingame.teamorders.generic.id	= ID_SITOUT;
+		s_ingame.teamorders.string		= trap_Cvar_VariableValue( "ui_ra3SitOut" ) ? "JOIN FIGHT" : "SIT OUT";
+	}
+	else if( !(trap_Cvar_VariableValue( "g_gametype" ) >= GT_TEAM) ) {
 		s_ingame.teamorders.generic.flags |= QMF_GRAYED;
 	}
 	else {

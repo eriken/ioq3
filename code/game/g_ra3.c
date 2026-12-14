@@ -24,6 +24,11 @@ ioq3-rocket-arena): "arenas" sends the arena list, "moveto <row>" joins.
 #define RA3_ROUNDOVER_MS	2500
 #define RA3_MAX_TEAM		4
 
+// arenaQueueShown values besides a place in the queue (0 = next)
+#define RA3_QUEUE_UNSENT	-3
+#define RA3_QUEUE_NONE		-2	// fighting, or not in an arena
+#define RA3_QUEUE_SITOUT	-1
+
 // arena game types, as RA3's arena list names them
 #define RA3_GT_ROCKETARENA	0
 
@@ -193,6 +198,18 @@ static int ArenaPlayerCount( int a ) {
 	return count;
 }
 
+// Players in the arena who take turns: everyone but those sitting out.
+static int QueueCount( int a ) {
+	int i, count = 0;
+
+	for ( i = 0; i < level.maxclients; i++ ) {
+		if ( ClientInArena( i, a ) && !level.clients[i].pers.arenaSitOut ) {
+			count++;
+		}
+	}
+	return count;
+}
+
 // Which side a client fights on this round, or -1.
 static int FighterSide( int a, int clientNum ) {
 	int s, i;
@@ -216,7 +233,7 @@ static int NextInQueue( int a, const qboolean *picked ) {
 	int i, best = -1;
 
 	for ( i = 0; i < level.maxclients; i++ ) {
-		if ( ( picked && picked[i] ) || !ClientInArena( i, a ) ) {
+		if ( ( picked && picked[i] ) || !ClientInArena( i, a ) || level.clients[i].pers.arenaSitOut ) {
 			continue;
 		}
 		if ( best < 0 || level.clients[i].pers.arenaQueueTime < level.clients[best].pers.arenaQueueTime ) {
@@ -606,6 +623,8 @@ void RA3_ClientBegin( gentity_t *ent ) {
 		ent->client->pers.arena = StartArena();
 	}
 	ent->client->pers.arenaQueueTime = level.time;
+	ent->client->pers.arenaSitOut = qfalse;
+	ent->client->pers.arenaQueueShown = RA3_QUEUE_UNSENT;
 	ent->client->sess.sessionTeam = TEAM_SPECTATOR;
 	ent->client->sess.spectatorState = SPECTATOR_FREE;
 }
@@ -622,6 +641,8 @@ void RA3_ClientBegun( gentity_t *ent ) {
 }
 
 static void MoveToArena( gentity_t *ent, int a );
+static void ToggleSitOut( gentity_t *ent );
+static void UpdateQueue( void );
 
 static qboolean HumanInArena( int a ) {
 	int i;
@@ -656,6 +677,7 @@ static void MoveToArena( gentity_t *ent, int a ) {
 	ForgetChampion( ent - g_entities );
 	cl->pers.arena = a;
 	cl->pers.arenaQueueTime = level.time;
+	cl->pers.arenaSitOut = qfalse;
 	PutSpectator( ent );
 
 	if ( a > 0 ) {
@@ -714,6 +736,10 @@ qboolean RA3_ClientCommand( gentity_t *ent, const char *cmd ) {
 		RA3_SendArenas( ent - g_entities );
 		return qtrue;
 	}
+	if ( !Q_stricmp( cmd, "sitout" ) ) {
+		ToggleSitOut( ent );
+		return qtrue;
+	}
 	if ( !Q_stricmp( cmd, "jointeam" ) ) {
 		trap_SendServerCommand( ent - g_entities, "print \"Team arenas aren't supported yet.\n\"" );
 		return qtrue;
@@ -753,7 +779,7 @@ static void StartRound( int a ) {
 	char		names[2][256];
 	int			per, s, i, n;
 
-	per = ArenaPlayerCount( a ) / 2;
+	per = QueueCount( a ) / 2;
 	if ( per > ar->teamSize ) {
 		per = ar->teamSize;
 	}
@@ -899,7 +925,7 @@ static void RunArena( int a ) {
 	switch ( ar->state ) {
 	case AS_IDLE:
 	case AS_PRACTICE:
-		count = ArenaPlayerCount( a );
+		count = QueueCount( a );
 		if ( count >= 2 ) {
 			StartRound( a );
 		} else if ( count == 1 ) {
@@ -954,6 +980,116 @@ static void RunArena( int a ) {
 	}
 }
 
+/*
+================
+The queue
+
+Players waiting their turn watch the fight: they follow a fighter in
+their arena, and are told their place in line ("ra3q <n>", 0 = next,
+-1 = sitting out, -2 = neither). Sitting out is the only way to spectate
+without taking turns.
+================
+*/
+// A fighter in the arena to watch: alive, champions first.
+static int FighterToWatch( int a ) {
+	int s, i, n;
+
+	for ( s = 0; s < 2; s++ ) {
+		for ( i = 0; i < arenas[a].perSide; i++ ) {
+			n = arenas[a].fighters[s][i];
+			if ( !FighterOut( a, n ) ) {
+				return n;
+			}
+		}
+	}
+	return -1;
+}
+
+// How many players wait ahead of this one.
+static int QueuePlace( int clientNum ) {
+	gclient_t	*cl = &level.clients[clientNum];
+	int			a = cl->pers.arena;
+	int			i, place = 0;
+
+	for ( i = 0; i < level.maxclients; i++ ) {
+		gclient_t *other = &level.clients[i];
+		if ( i == clientNum || !ClientInArena( i, a ) || other->pers.arenaSitOut
+			|| other->sess.sessionTeam != TEAM_SPECTATOR || FighterSide( a, i ) >= 0 ) {
+			continue;
+		}
+		if ( other->pers.arenaQueueTime < cl->pers.arenaQueueTime
+			|| ( other->pers.arenaQueueTime == cl->pers.arenaQueueTime && i < clientNum ) ) {
+			place++;
+		}
+	}
+	return place;
+}
+
+static void UpdateQueue( void ) {
+	int i, a, n, place;
+
+	for ( i = 0; i < level.maxclients; i++ ) {
+		gentity_t	*ent = &g_entities[i];
+		gclient_t	*cl = &level.clients[i];
+
+		if ( cl->pers.connected != CON_CONNECTED ) {
+			continue;
+		}
+		a = cl->pers.arena;
+		if ( cl->sess.sessionTeam != TEAM_SPECTATOR || a < 1 || FighterSide( a, i ) >= 0 ) {
+			place = RA3_QUEUE_NONE;
+		} else if ( cl->pers.arenaSitOut ) {
+			place = RA3_QUEUE_SITOUT;
+		} else if ( ent->r.svFlags & SVF_BOT ) {
+			// bots wait at the arena's camera: their AI reads the view
+			// they're given, so following would confuse it
+			place = QueuePlace( i );
+		} else {
+			place = QueuePlace( i );
+
+			// watch the fight: keep following a fighter of this round,
+			// even after they die, until the round is over
+			n = cl->sess.spectatorClient;
+			if ( cl->sess.spectatorState != SPECTATOR_FOLLOW || n < 0
+				|| FighterSide( a, n ) < 0 || level.clients[n].sess.sessionTeam == TEAM_SPECTATOR ) {
+				n = FighterToWatch( a );
+				if ( n >= 0 ) {
+					cl->sess.spectatorState = SPECTATOR_FOLLOW;
+					cl->sess.spectatorClient = n;
+				} else if ( cl->sess.spectatorState == SPECTATOR_FOLLOW ) {
+					PutSpectator( ent );
+				}
+			}
+		}
+
+		if ( place != cl->pers.arenaQueueShown && !( ent->r.svFlags & SVF_BOT ) ) {
+			trap_SendServerCommand( i, va( "ra3q %i", place ) );
+		}
+		cl->pers.arenaQueueShown = place;
+	}
+}
+
+// Spectate by choice, out of the queue, or take turns again.
+static void ToggleSitOut( gentity_t *ent ) {
+	gclient_t *cl = ent->client;
+
+	if ( cl->pers.arena < 1 ) {
+		trap_SendServerCommand( ent - g_entities, "print \"Pick an arena first.\n\"" );
+		return;
+	}
+	if ( !cl->pers.arenaSitOut ) {
+		// leaving mid-fight loses the round for your side
+		cl->pers.arenaSitOut = qtrue;
+		PutSpectator( ent );
+		trap_SendServerCommand( ent - g_entities, "cp \"Sitting out\n\n"
+			S_COLOR_WHITE "Esc > Join Fight to play\n\"" );
+	} else {
+		cl->pers.arenaSitOut = qfalse;
+		cl->pers.arenaQueueTime = level.time;
+		trap_SendServerCommand( ent - g_entities, "cp \"Back in line\n\"" );
+	}
+}
+
 // Arena names and player counts for the arena menu, sent when they change.
 static void UpdateArenaInfo( void ) {
 	static char	last[MAX_STRING_CHARS];
@@ -981,5 +1117,35 @@ void RA3_RunFrame( void ) {
 	for ( a = 1; a <= numArenas; a++ ) {
 		RunArena( a );
 	}
+	UpdateQueue();
 	UpdateArenaInfo();
+}
+
+/*
+================
+RA3_LostFollow
+
+The player a spectator follows stopped fighting. The normal code would
+begin the client again, which in an arena would also put it at the back
+of the queue; instead it goes back to the arena's camera (and UpdateQueue
+finds it someone else to watch). Returns qtrue if handled.
+================
+*/
+qboolean RA3_LostFollow( gentity_t *ent ) {
+	if ( !RA3_Active() ) {
+		return qfalse;
+	}
+	PutSpectator( ent );
+	return qtrue;
+}
+
+/*
+================
+RA3_CanFollow
+
+Spectators only follow players in their own arena.
+================
+*/
+qboolean RA3_CanFollow( gentity_t *ent, int clientNum ) {
+	return !RA3_Active() || level.clients[clientNum].pers.arena == ent->client->pers.arena;
 }

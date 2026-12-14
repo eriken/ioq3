@@ -250,6 +250,8 @@ typedef struct {
 	qboolean	teamInfo;			// send team overlay updates?
 	int			arena;				// RA3 arena the client is in, 0 = lobby
 	int			arenaQueueTime;		// when it joined the arena's queue
+	qboolean	arenaSitOut;		// spectating by choice, out of the queue
+	int			arenaQueueShown;	// queue place last sent to the client
 } clientPersistant_t;
 
 
@@ -597,6 +599,8 @@ void RA3_ClientBegin( gentity_t *ent );
 void RA3_ClientBegun( gentity_t *ent );
 qboolean RA3_ClientCommand( gentity_t *ent, const char *cmd );
 void RA3_RunFrame( void );
+qboolean RA3_LostFollow( gentity_t *ent );
+qboolean RA3_CanFollow( gentity_t *ent, int clientNum );
 
 //
 // g_svcmds.c

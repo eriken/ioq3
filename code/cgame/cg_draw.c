@@ -2167,7 +2167,33 @@ static void CG_DrawCrosshairNames( void ) {
 CG_DrawSpectator
 =================
 */
+// Rocket Arena: waiting your turn isn't spectating
+static const char *CG_ArenaQueueText( void ) {
+	if ( cg.ra3Queue == 0 ) {
+		return "you're next";
+	} else if ( cg.ra3Queue == 1 ) {
+		return "1 player ahead of you";
+	}
+	return va( "%i players ahead of you", cg.ra3Queue );
+}
+
+static void CG_DrawArenaQueue( void ) {
+	const char *s = CG_ArenaQueueText();
+
+	CG_DrawBigString( 320 - 7 * 8, 440, "IN LINE", 1.0F );
+	CG_DrawBigString( 320 - CG_DrawStrlen( s ) * 8, 460, s, 1.0F );
+}
+
 static void CG_DrawSpectator(void) {
+	if ( cg.ra3Queue >= 0 ) {
+		CG_DrawArenaQueue();
+		return;
+	}
+	if ( cg.ra3Queue == -1 ) {
+		CG_DrawBigString( 320 - 11 * 8, 440, "SITTING OUT", 1.0F );
+		CG_DrawBigString( 320 - 36 * 8, 460, "press ESC and use JOIN FIGHT to play", 1.0F );
+		return;
+	}
 	CG_DrawBigString(320 - 9 * 8, 440, "SPECTATOR", 1.0F);
 	if ( cgs.gametype == GT_TOURNAMENT ) {
 		CG_DrawBigString(320 - 15 * 8, 460, "waiting to play", 1.0F);
@@ -2358,6 +2384,12 @@ static qboolean CG_DrawFollow( void ) {
 	x = 0.5 * ( 640 - GIANT_WIDTH * CG_DrawStrlen( name ) );
 
 	CG_DrawStringExt( x, 40, name, color, qtrue, qtrue, GIANT_WIDTH, GIANT_HEIGHT, 0 );
+
+	// Rocket Arena: watching the fight while waiting in line
+	if ( cg.ra3Queue >= 0 ) {
+		name = va( "in line: %s", CG_ArenaQueueText() );
+		CG_DrawBigString( 320 - CG_DrawStrlen( name ) * 8, 40 + GIANT_HEIGHT + 8, name, 1.0F );
+	}
 
 	return qtrue;
 }

@@ -640,6 +640,9 @@ typedef struct {
 	char			testModelName[MAX_QPATH];
 	qboolean		testGun;
 
+	// Rocket Arena: place in the arena's queue (0 = next), -1 sitting
+	// out, -2 neither
+	int			ra3Queue;
 } cg_t;
 
 

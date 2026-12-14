@@ -748,8 +748,8 @@ void Cmd_Follow_f( gentity_t *ent ) {
 		return;
 	}
 
-	// can't follow another spectator
-	if ( level.clients[ i ].sess.sessionTeam == TEAM_SPECTATOR ) {
+	// can't follow another spectator, nor someone in another arena
+	if ( level.clients[ i ].sess.sessionTeam == TEAM_SPECTATOR || !RA3_CanFollow( ent, i ) ) {
 		return;
 	}
 
@@ -819,6 +819,11 @@ void Cmd_FollowCycle_f( gentity_t *ent, int dir ) {
 
 		// can't follow another spectator
 		if ( level.clients[ clientnum ].sess.sessionTeam == TEAM_SPECTATOR ) {
+			continue;
+		}
+
+		// nor someone in another arena
+		if ( !RA3_CanFollow( ent, clientnum ) ) {
 			continue;
 		}
 

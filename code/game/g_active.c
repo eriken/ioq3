@@ -1087,7 +1087,9 @@ void SpectatorClientEndFrame( gentity_t *ent ) {
 				ent->client->sess.spectatorState = SPECTATOR_FREE;
 			}
 
-			ClientBegin( ent->client - level.clients );
+			if ( !RA3_LostFollow( ent ) ) {
+				ClientBegin( ent->client - level.clients );
+			}
 		}
 	}
 

@@ -1039,6 +1039,14 @@ static void CG_ServerCommand( void ) {
 		return;
 	}
 
+	// Rocket Arena: our place in the arena's queue
+	if ( !strcmp( cmd, "ra3q" ) ) {
+		cg.ra3Queue = atoi( CG_Argv(1) );
+		// the Esc menu offers Sit Out or Join Fight
+		trap_Cvar_Set( "ui_ra3SitOut", cg.ra3Queue == -1 ? "1" : "0" );
+		return;
+	}
+
 	if ( !strcmp( cmd, "print" ) ) {
 		CG_Printf( "%s", CG_Argv(1) );
 #ifdef MISSIONPACK
