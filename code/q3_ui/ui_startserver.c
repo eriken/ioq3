@@ -88,22 +88,33 @@ typedef struct {
 
 static startserver_t s_startserver;
 
-static const char *gametype_items[] = {
-	"Free For All",
-	"Team Deathmatch",
-	"Tournament",
-	"Capture the Flag",
-	"Rocket Arena",
-	NULL
-};
-
 // Rocket Arena runs as free for all on an RA3 map: the game code switches
 // to arena rules on its own when the map has arenas.
-#define GTI_ROCKETARENA		4
 #define GTBIT_ROCKETARENA	( 1 << GT_MAX_GAME_TYPE )
 
-static int gametype_remap[] = {GT_FFA, GT_TEAM, GT_TOURNAMENT, GT_CTF, GT_FFA};
-static int gametype_remap2[] = {0, 2, 0, 1, 3};
+typedef struct {
+	const char	*name;
+	int			gametype;	// g_gametype to start
+	int			mapbits;	// maps of these types are listed
+} gametypeItem_t;
+
+static const gametypeItem_t gametypeItems[] = {
+	{ "Free For All",		GT_FFA,			( 1 << GT_FFA ) | ( 1 << GT_SINGLE_PLAYER ) },
+	{ "Team Deathmatch",	GT_TEAM,		1 << GT_TEAM },
+	{ "Tournament",			GT_TOURNAMENT,	1 << GT_TOURNAMENT },
+	{ "Capture the Flag",	GT_CTF,			1 << GT_CTF },
+	// Team Arena's game types, listed when its maps are installed
+	{ "One Flag CTF",		GT_1FCTF,		1 << GT_1FCTF },
+	{ "Overload",			GT_OBELISK,		1 << GT_OBELISK },
+	{ "Harvester",			GT_HARVESTER,	1 << GT_HARVESTER },
+	{ "Rocket Arena",		GT_FFA,			GTBIT_ROCKETARENA },
+};
+
+// the game types shown: those with maps installed
+static const char	*gametype_items[ARRAY_LEN( gametypeItems ) + 1];
+static int			gametype_shown[ARRAY_LEN( gametypeItems )];
+
+static const gametypeItem_t *StartServer_Gametype( void );
 
 // use ui_servers2.c definition
 
@@ -153,6 +164,21 @@ static int GametypeBits( char *string ) {
 			continue;
 		}
 
+		if( Q_stricmp( token, "oneflag" ) == 0 ) {
+			bits |= 1 << GT_1FCTF;
+			continue;
+		}
+
+		if( Q_stricmp( token, "overload" ) == 0 ) {
+			bits |= 1 << GT_OBELISK;
+			continue;
+		}
+
+		if( Q_stricmp( token, "harvester" ) == 0 ) {
+			bits |= 1 << GT_HARVESTER;
+			continue;
+		}
+
 		if( Q_stricmp( token, "ra3" ) == 0 ) {
 			bits |= GTBIT_ROCKETARENA;
 			continue;
@@ -160,6 +186,63 @@ static int GametypeBits( char *string ) {
 	}
 
 	return bits;
+}
+
+
+/*
+=================
+StartServer_InitGametypes
+
+Lists the game types that have maps installed.
+=================
+*/
+static void StartServer_InitGametypes( void ) {
+	int		i, n, count, bits, numShown;
+
+	bits = 0;
+	count = UI_GetNumArenas();
+	for( n = 0; n < count; n++ ) {
+		bits |= GametypeBits( Info_ValueForKey( UI_GetArenaInfoByNumber( n ), "type" ) );
+	}
+
+	numShown = 0;
+	for( i = 0; i < ARRAY_LEN( gametypeItems ); i++ ) {
+		if( i == 0 || ( bits & gametypeItems[i].mapbits ) ) {
+			gametype_shown[numShown] = i;
+			gametype_items[numShown] = gametypeItems[i].name;
+			numShown++;
+		}
+	}
+	gametype_items[numShown] = NULL;
+}
+
+
+/*
+=================
+StartServer_Gametype
+
+The game type picked in the Game Type list.
+=================
+*/
+static const gametypeItem_t *StartServer_Gametype( void ) {
+	return &gametypeItems[gametype_shown[s_startserver.gametype.curvalue]];
+}
+
+
+/*
+=================
+GametypeName
+=================
+*/
+static const char *GametypeName( int gametype ) {
+	int		i;
+
+	for( i = 0; i < ARRAY_LEN( gametypeItems ); i++ ) {
+		if( gametypeItems[i].gametype == gametype ) {
+			return gametypeItems[i].name;
+		}
+	}
+	return "";
 }
 
 
@@ -268,13 +351,7 @@ static void StartServer_GametypeEvent( void* ptr, int event ) {
 
 	count = UI_GetNumArenas();
 	s_startserver.nummaps = 0;
-	matchbits = 1 << gametype_remap[s_startserver.gametype.curvalue];
-	if( s_startserver.gametype.curvalue == GTI_ROCKETARENA ) {
-		matchbits = GTBIT_ROCKETARENA;
-	}
-	else if( gametype_remap[s_startserver.gametype.curvalue] == GT_FFA ) {
-		matchbits |= ( 1 << GT_SINGLE_PLAYER );
-	}
+	matchbits = StartServer_Gametype()->mapbits;
 	for( i = 0; i < count; i++ ) {
 		info = UI_GetArenaInfoByNumber( i );
 	
@@ -320,7 +397,7 @@ static void StartServer_MenuEvent( void* ptr, int event ) {
 		break;
 
 	case ID_STARTSERVERNEXT:
-		trap_Cvar_SetValue( "g_gameType", gametype_remap[s_startserver.gametype.curvalue] );
+		trap_Cvar_SetValue( "g_gameType", StartServer_Gametype()->gametype );
 		UI_ServerOptionsMenu( s_startserver.multiplayer );
 		break;
 
@@ -443,6 +520,7 @@ static void StartServer_MenuInit( void ) {
 	s_startserver.gametype.generic.id		= ID_GAMETYPE;
 	s_startserver.gametype.generic.x		= 320 - 24;
 	s_startserver.gametype.generic.y		= 368;
+	StartServer_InitGametypes();
 	s_startserver.gametype.itemnames		= gametype_items;
 
 	for (i=0; i<MAX_MAPSPERPAGE; i++)
@@ -811,6 +889,23 @@ static void ServerOptions_RocketArenaBots( void ) {
 
 /*
 =================
+ServerOptions_CvarPrefix
+
+Capture game types keep their limits in ui_<prefix>_capturelimit etc.
+=================
+*/
+static const char *ServerOptions_CvarPrefix( int gametype ) {
+	switch( gametype ) {
+	case GT_1FCTF:		return "1fctf";
+	case GT_OBELISK:	return "overload";
+	case GT_HARVESTER:	return "harvester";
+	default:			return "ctf";
+	}
+}
+
+
+/*
+=================
 ServerOptions_Start
 =================
 */
@@ -826,6 +921,7 @@ static void ServerOptions_Start( void ) {
 	int		n;
 	char	buf[64];
 	const char *info;
+	const char *prefix;
 
 	timelimit	 = atoi( s_serveroptions.timelimit.field.buffer );
 	fraglimit	 = atoi( s_serveroptions.fraglimit.field.buffer );
@@ -870,9 +966,13 @@ static void ServerOptions_Start( void ) {
 		break;
 
 	case GT_CTF:
-		trap_Cvar_SetValue( "ui_ctf_capturelimit", flaglimit );
-		trap_Cvar_SetValue( "ui_ctf_timelimit", timelimit );
-		trap_Cvar_SetValue( "ui_ctf_friendly", friendlyfire );
+	case GT_1FCTF:
+	case GT_OBELISK:
+	case GT_HARVESTER:
+		prefix = ServerOptions_CvarPrefix( s_serveroptions.gametype );
+		trap_Cvar_SetValue( va( "ui_%s_capturelimit", prefix ), flaglimit );
+		trap_Cvar_SetValue( va( "ui_%s_timelimit", prefix ), timelimit );
+		trap_Cvar_SetValue( va( "ui_%s_friendly", prefix ), friendlyfire );
 		break;
 	}
 
@@ -1173,11 +1273,76 @@ static void ServerOptions_LevelshotDraw( void *self ) {
 	y += SMALLCHAR_HEIGHT;
 	if( s_serveroptions.rocketarena ) {
 		int teamSize = ServerOptions_ArenaTeamSize();
-		UI_DrawString( x, y, va( "%s %iv%i", gametype_items[GTI_ROCKETARENA], teamSize, teamSize ),
+		UI_DrawString( x, y, va( "Rocket Arena %iv%i", teamSize, teamSize ),
 			UI_CENTER|UI_SMALLFONT, color_orange );
 	} else {
-		UI_DrawString( x, y, gametype_items[gametype_remap2[s_serveroptions.gametype]],
+		UI_DrawString( x, y, GametypeName( s_serveroptions.gametype ),
 			UI_CENTER|UI_SMALLFONT, color_orange );
+	}
+}
+
+
+/*
+=================
+ServerOptions_TeamArenaPlayers
+
+Team Arena lists how many players each side of its maps is made for in its
+gameinfo.txt ("vs count"). 0 for maps it doesn't list.
+=================
+*/
+static int ServerOptions_TeamArenaPlayers( const char *mapname ) {
+	static char		buf[8192];
+	static qboolean	loaded;
+	fileHandle_t	f;
+	int				len, count;
+	char			*p, *token;
+	char			map[MAX_QPATH];
+
+	if( !loaded ) {
+		loaded = qtrue;
+		buf[0] = 0;
+		len = trap_FS_FOpenFile( "gameinfo.txt", &f, FS_READ );
+		if( f ) {
+			if( len > 0 && len < sizeof( buf ) ) {
+				trap_FS_Read( buf, len, f );
+				buf[len] = 0;
+			}
+			trap_FS_FCloseFile( f );
+		}
+	}
+
+	// maps { { "english name" "map" "vs count" ... } ... }
+	p = buf;
+	while( 1 ) {
+		token = COM_Parse( &p );
+		if( !token[0] ) {
+			return 0;
+		}
+		if( !Q_stricmp( token, "maps" ) ) {
+			break;
+		}
+	}
+	token = COM_Parse( &p );
+	if( strcmp( token, "{" ) ) {
+		return 0;
+	}
+	while( 1 ) {
+		token = COM_Parse( &p );
+		if( strcmp( token, "{" ) ) {
+			return 0;
+		}
+		COM_Parse( &p );	// english name
+		Q_strncpyz( map, COM_Parse( &p ), sizeof( map ) );
+		count = atoi( COM_Parse( &p ) );
+		if( !Q_stricmp( map, mapname ) ) {
+			return Com_Clamp( 0, PLAYER_SLOTS / 2, count );
+		}
+		do {
+			token = COM_Parse( &p );
+		} while( token[0] && strcmp( token, "}" ) );
+		if( !token[0] ) {
+			return 0;
+		}
 	}
 }
 
@@ -1197,28 +1362,34 @@ static void ServerOptions_InitBotNames( void ) {
 	}
 
 	if( s_serveroptions.gametype >= GT_TEAM ) {
-		Q_strncpyz( s_serveroptions.playerNameBuffers[1], "grunt", 16 );
-		Q_strncpyz( s_serveroptions.playerNameBuffers[2], "major", 16 );
-		if( s_serveroptions.gametype == GT_TEAM ) {
-			Q_strncpyz( s_serveroptions.playerNameBuffers[3], "visor", 16 );
-		}
-		else {
-			s_serveroptions.playerType[3].curvalue = 2;
-		}
-		s_serveroptions.playerType[4].curvalue = 2;
-		s_serveroptions.playerType[5].curvalue = 2;
+		static const char *ourBots[] = { "grunt", "major", "visor", "slash", "doom" };
+		static const char *theirBots[] = { "sarge", "grunt", "major", "visor", "slash", "doom" };
+		int		perTeam;
 
-		Q_strncpyz( s_serveroptions.playerNameBuffers[6], "sarge", 16 );
-		Q_strncpyz( s_serveroptions.playerNameBuffers[7], "grunt", 16 );
-		Q_strncpyz( s_serveroptions.playerNameBuffers[8], "major", 16 );
-		if( s_serveroptions.gametype == GT_TEAM ) {
-			Q_strncpyz( s_serveroptions.playerNameBuffers[9], "visor", 16 );
+		// players per team: as Team Arena lists the map, else 4 for team
+		// deathmatch and 3 for the others
+		perTeam = ServerOptions_TeamArenaPlayers( s_serveroptions.mapnamebuffer );
+		if( !perTeam ) {
+			perTeam = ( s_serveroptions.gametype == GT_TEAM ) ? 4 : 3;
 		}
-		else {
-			s_serveroptions.playerType[9].curvalue = 2;
+
+		// the human's team takes slots 0-5, the other team 6-11
+		for( n = 1; n < PLAYER_SLOTS / 2; n++ ) {
+			if( n < perTeam ) {
+				Q_strncpyz( s_serveroptions.playerNameBuffers[n], ourBots[n - 1], 16 );
+			}
+			else {
+				s_serveroptions.playerType[n].curvalue = 2;
+			}
 		}
-		s_serveroptions.playerType[10].curvalue = 2;
-		s_serveroptions.playerType[11].curvalue = 2;
+		for( n = 0; n < PLAYER_SLOTS / 2; n++ ) {
+			if( n < perTeam ) {
+				Q_strncpyz( s_serveroptions.playerNameBuffers[PLAYER_SLOTS / 2 + n], theirBots[n], 16 );
+			}
+			else {
+				s_serveroptions.playerType[PLAYER_SLOTS / 2 + n].curvalue = 2;
+			}
+		}
 
 		return;
 	}
@@ -1262,6 +1433,31 @@ static void ServerOptions_InitBotNames( void ) {
 		count++;
 	}
 
+	// Team Arena's maps list no bots: as many opponents as it made them for
+	if( count == 1 ) {
+		int		want, numBots, tries;
+
+		want = ServerOptions_TeamArenaPlayers( s_serveroptions.mapnamebuffer );
+		numBots = UI_GetNumBots();
+		if( want > 0 && numBots > 0 ) {
+			static qboolean	seeded;
+
+			if( !seeded ) {
+				srand( trap_Milliseconds() );
+				seeded = qtrue;
+			}
+			while( count <= want && count < PLAYER_SLOTS ) {
+				tries = 0;
+				do {
+					bot = Info_ValueForKey( UI_GetBotInfoByNumber( rand() % numBots ), "name" );
+				} while( BotAlreadySelected( bot ) && ++tries < 64 );
+				Q_strncpyz( s_serveroptions.playerNameBuffers[count], bot, sizeof( s_serveroptions.playerNameBuffers[count] ) );
+				s_serveroptions.playerType[count].curvalue = 1;
+				count++;
+			}
+		}
+	}
+
 	// set the rest of the bot slots to "---"
 	for( n = count; n < PLAYER_SLOTS; n++ ) {
 		strcpy( s_serveroptions.playerNameBuffers[n], "--------" );
@@ -1290,6 +1486,7 @@ static void ServerOptions_SetMenuItems( void ) {
 	static char picname[64];
 	char		mapname[MAX_NAMELENGTH];
 	const char	*info;
+	const char	*prefix;
 
 	switch( s_serveroptions.rocketarena ? -1 : s_serveroptions.gametype ) {
 	case -1:
@@ -1314,9 +1511,13 @@ static void ServerOptions_SetMenuItems( void ) {
 		break;
 
 	case GT_CTF:
-		Com_sprintf( s_serveroptions.flaglimit.field.buffer, 4, "%i", (int)Com_Clamp( 0, 100, trap_Cvar_VariableValue( "ui_ctf_capturelimit" ) ) );
-		Com_sprintf( s_serveroptions.timelimit.field.buffer, 4, "%i", (int)Com_Clamp( 0, 999, trap_Cvar_VariableValue( "ui_ctf_timelimit" ) ) );
-		s_serveroptions.friendlyfire.curvalue = (int)Com_Clamp( 0, 1, trap_Cvar_VariableValue( "ui_ctf_friendly" ) );
+	case GT_1FCTF:
+	case GT_OBELISK:
+	case GT_HARVESTER:
+		prefix = ServerOptions_CvarPrefix( s_serveroptions.gametype );
+		Com_sprintf( s_serveroptions.flaglimit.field.buffer, 4, "%i", (int)Com_Clamp( 0, 100, trap_Cvar_VariableValue( va( "ui_%s_capturelimit", prefix ) ) ) );
+		Com_sprintf( s_serveroptions.timelimit.field.buffer, 4, "%i", (int)Com_Clamp( 0, 999, trap_Cvar_VariableValue( va( "ui_%s_timelimit", prefix ) ) ) );
+		s_serveroptions.friendlyfire.curvalue = (int)Com_Clamp( 0, 1, trap_Cvar_VariableValue( va( "ui_%s_friendly", prefix ) ) );
 		break;
 	}
 
@@ -1407,9 +1608,9 @@ static void ServerOptions_MenuInit( qboolean multiplayer ) {
 
 	memset( &s_serveroptions, 0 ,sizeof(serveroptions_t) );
 	s_serveroptions.multiplayer = multiplayer;
-	s_serveroptions.gametype = (int) Com_Clamp(0, ARRAY_LEN(gametype_remap2) - 1,
+	s_serveroptions.gametype = (int) Com_Clamp(0, GT_MAX_GAME_TYPE - 1,
 						trap_Cvar_VariableValue("g_gametype"));
-	s_serveroptions.rocketarena = ( s_startserver.gametype.curvalue == GTI_ROCKETARENA );
+	s_serveroptions.rocketarena = ( StartServer_Gametype()->mapbits == GTBIT_ROCKETARENA );
 	skill = (int)trap_Cvar_VariableValue("g_spSkill");
 	if (skill < 1 || skill > 5) {
 		skill = 2;
@@ -1474,7 +1675,7 @@ static void ServerOptions_MenuInit( qboolean multiplayer ) {
 		s_serveroptions.mappic.generic.x			= 352 + 20;
 		s_serveroptions.mappic.width				= 120;
 	}
-	else if( s_serveroptions.gametype != GT_CTF ) {
+	else if( s_serveroptions.gametype < GT_CTF ) {
 		s_serveroptions.fraglimit.generic.type       = MTYPE_FIELD;
 		s_serveroptions.fraglimit.generic.name       = "Frag Limit:";
 		s_serveroptions.fraglimit.generic.flags      = QMF_NUMBERSONLY|QMF_PULSEIFFOCUS|QMF_SMALLFONT;
@@ -1654,7 +1855,7 @@ static void ServerOptions_MenuInit( qboolean multiplayer ) {
 		// rounds have no frag limit; pick the arena instead
 		Menu_AddItem( &s_serveroptions.menu, &s_serveroptions.startArena );
 	}
-	else if( s_serveroptions.gametype != GT_CTF ) {
+	else if( s_serveroptions.gametype < GT_CTF ) {
 		Menu_AddItem( &s_serveroptions.menu, &s_serveroptions.fraglimit );
 	}
 	else {

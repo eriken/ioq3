@@ -196,6 +196,25 @@ static void UI_LoadArenas( void ) {
 		strcat(filename, dirptr);
 		UI_LoadArenasFromFile(filename);
 	}
+	// a map listed twice keeps its first entry: Team Arena's map list also
+	// names some base game maps, as duel maps only
+	for( n = 0, i = 0; n < ui_numArenas; n++ ) {
+		char map[MAX_QPATH];
+		int j;
+
+		Q_strncpyz( map, Info_ValueForKey( ui_arenaInfos[n], "map" ), sizeof( map ) );
+
+		for( j = 0; j < i; j++ ) {
+			if( !Q_stricmp( Info_ValueForKey( ui_arenaInfos[j], "map" ), map ) ) {
+				break;
+			}
+		}
+		if( j == i ) {
+			ui_arenaInfos[i++] = ui_arenaInfos[n];
+		}
+	}
+	ui_numArenas = i;
+
 	trap_Print( va( "%i arenas parsed\n", ui_numArenas ) );
 	if (outOfMemory) trap_Print(S_COLOR_YELLOW"WARNING: not enough memory in pool to load all arenas\n");
 
