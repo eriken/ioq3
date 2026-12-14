@@ -1075,6 +1075,37 @@ Draw the small two score display
 =================
 */
 #ifndef MISSIONPACK
+/*
+=================
+CG_ArenaTeamScores
+
+Rocket Arena team arenas: rounds won by red and blue in your arena, and
+your team there (1 red, 2 blue). qfalse when you're not in one.
+=================
+*/
+static qboolean CG_ArenaTeamScores( int *red, int *blue, int *team ) {
+	const char	*info, *s;
+	int			a;
+
+	if ( cgs.gametype >= GT_TEAM ) {
+		return qfalse;
+	}
+	info = CG_ConfigString( CS_PLAYERS + cg.clientNum );
+	a = atoi( Info_ValueForKey( info, "ar" ) );
+	*team = atoi( Info_ValueForKey( info, "at" ) );
+	if ( a < 1 || !*team ) {
+		return qfalse;
+	}
+	s = Info_ValueForKey( CG_ConfigString( CS_ARENAS ), va( "t%i", a ) );
+	if ( !s[0] ) {
+		return qfalse;
+	}
+	*red = atoi( s );
+	s = strchr( s, ' ' );
+	*blue = s ? atoi( s + 1 ) : 0;
+	return qtrue;
+}
+
 static float CG_DrawScores( float y ) {
 	const char	*s;
 	int			s1, s2, score;
@@ -1090,6 +1121,28 @@ static float CG_DrawScores( float y ) {
 	y -=  BIGCHAR_HEIGHT + 8;
 
 	y1 = y;
+
+	if ( CG_ArenaTeamScores( &s1, &s2, &v ) ) {
+		int		side;
+
+		// blue on the right, red to its left, as in team games
+		x = 640;
+		for ( side = 1; side >= 0; side-- ) {
+			color[0] = side ? 0.0f : 1.0f;
+			color[1] = 0.0f;
+			color[2] = side ? 1.0f : 0.0f;
+			color[3] = 0.33f;
+			s = va( "%2i", side ? s2 : s1 );
+			w = CG_DrawStrlen( s ) * BIGCHAR_WIDTH + 8;
+			x -= w;
+			CG_FillRect( x, y-4, w, BIGCHAR_HEIGHT+8, color );
+			if ( v == side + 1 ) {
+				CG_DrawPic( x, y-4, w, BIGCHAR_HEIGHT+8, cgs.media.selectShader );
+			}
+			CG_DrawBigString( x + 4, y, s, 1.0F );
+		}
+		return y1 - 8;
+	}
 
 	// draw from the right side to left
 	if ( cgs.gametype >= GT_TEAM ) {

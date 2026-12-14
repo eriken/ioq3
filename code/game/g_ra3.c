@@ -11,6 +11,11 @@ the losers go to the back of the queue.
 Sides are one player each in small arenas and up to four in big ones (see
 TeamSizeForSpawns); with fewer players than that, sides shrink to fit.
 
+Arenas made for two or more a side have fixed teams: every player there is
+red or blue (Skirmish's choice, "\team red|blue", or the smaller team), the
+rounds are always red against blue, and each team's round wins are kept.
+Players beyond a full side wait in their own team's queue.
+
 In the base game, "\arena" lists arenas and "\arena <n>" joins one. It
 also answers RA3's own menu commands (see docs/ra3-protocol.md in
 ioq3-rocket-arena): "arenas" sends the arena list, "moveto <row>" joins.
@@ -60,7 +65,14 @@ typedef struct {
 	// team skins: the winners keep their colour, challengers get the other
 	int				champColor;		// 0 red, 1 blue
 	int				sideColor[2];
+
+	// team arenas: side 0 is always red, side 1 blue
+	qboolean		teams;
+	int				score[2];		// rounds won by red and blue
+	int				lastJoin;		// when someone last joined the arena or a team
 } arena_t;
+
+static const char *teamNames[2] = { S_COLOR_RED "Red" S_COLOR_WHITE, S_COLOR_BLUE "Blue" S_COLOR_WHITE };
 
 static arena_t	arenas[RA3_MAX_ARENAS + 1];	// 1-based, 0 is the lobby
 static int		numArenas;
@@ -166,9 +178,10 @@ void RA3_Init( void ) {
 
 	for ( a = 1; a <= numArenas; a++ ) {
 		arenas[a].teamSize = TeamSizeForSpawns( arenas[a].numSpawns );
-		G_Printf( "RA3 arena %i: %s, %i spawns, %iv%i%s\n", a, arenas[a].name,
+		arenas[a].teams = arenas[a].teamSize >= 2;
+		G_Printf( "RA3 arena %i: %s, %i spawns, %iv%i%s%s\n", a, arenas[a].name,
 			arenas[a].numSpawns, arenas[a].teamSize, arenas[a].teamSize,
-			arenas[a].spot ? "" : ", no camera" );
+			arenas[a].teams ? " teams" : "", arenas[a].spot ? "" : ", no camera" );
 	}
 }
 
@@ -227,13 +240,56 @@ static int FighterSide( int a, int clientNum ) {
 	return -1;
 }
 
+// A client's team in team arenas: 0 red, 1 blue, -1 none.
+static int TeamSide( int clientNum ) {
+	team_t t = level.clients[clientNum].sess.arenaTeam;
+
+	return t == TEAM_RED ? 0 : t == TEAM_BLUE ? 1 : -1;
+}
+
+/*
+================
+RA3_ArenaTeam
+
+0 outside team arenas, else 1 red or 2 blue.
+================
+*/
+int RA3_ArenaTeam( int clientNum ) {
+	int a;
+
+	if ( !RA3_Active() || clientNum < 0 || clientNum >= level.maxclients ) {
+		return 0;
+	}
+	a = level.clients[clientNum].pers.arena;
+	if ( a < 1 || a > numArenas || !arenas[a].teams ) {
+		return 0;
+	}
+	return TeamSide( clientNum ) + 1;
+}
+
+// Players on a team in the arena, leaving out one client; queued leaves
+// out those sitting out too.
+static int ArenaTeamCount( int a, int side, int skip, qboolean queued ) {
+	int i, count = 0;
+
+	for ( i = 0; i < level.maxclients; i++ ) {
+		if ( i == skip || !ClientInArena( i, a ) || TeamSide( i ) != side
+			|| ( queued && level.clients[i].pers.arenaSitOut ) ) {
+			continue;
+		}
+		count++;
+	}
+	return count;
+}
+
 // The client in the arena who has been in the queue longest, leaving out
-// those already picked.
-static int NextInQueue( int a, const qboolean *picked ) {
+// those already picked; only from one team's queue if side >= 0.
+static int NextInQueue( int a, const qboolean *picked, int side ) {
 	int i, best = -1;
 
 	for ( i = 0; i < level.maxclients; i++ ) {
-		if ( ( picked && picked[i] ) || !ClientInArena( i, a ) || level.clients[i].pers.arenaSitOut ) {
+		if ( ( picked && picked[i] ) || !ClientInArena( i, a ) || level.clients[i].pers.arenaSitOut
+			|| ( side >= 0 && TeamSide( i ) != side ) ) {
 			continue;
 		}
 		if ( best < 0 || level.clients[i].pers.arenaQueueTime < level.clients[best].pers.arenaQueueTime ) {
@@ -490,7 +546,7 @@ const char *RA3_TeamSkin( int clientNum ) {
 	}
 	a = level.clients[clientNum].pers.arena;
 	s = FighterSide( a, clientNum );
-	if ( s < 0 || arenas[a].perSide < 2 ) {
+	if ( s < 0 || ( arenas[a].perSide < 2 && !arenas[a].teams ) ) {
 		return NULL;
 	}
 	return arenas[a].sideColor[s] ? "blue" : "red";
@@ -625,6 +681,74 @@ static void ForgetChampion( int clientNum ) {
 
 /*
 ================
+PickArenaTeam
+
+Puts a client entering a team arena on a team: with keep, the one it asked
+for (Skirmish's choice); else the smaller one, its old team on a tie.
+================
+*/
+static void PickArenaTeam( gentity_t *ent, int a, qboolean keep ) {
+	int n = ent - g_entities;
+	int side = TeamSide( n );
+	int red, blue;
+
+	if ( a < 1 || a > numArenas || !arenas[a].teams ) {
+		return;
+	}
+	arenas[a].lastJoin = level.time;
+	if ( keep && side >= 0 ) {
+		return;
+	}
+	red = ArenaTeamCount( a, 0, n, qfalse );
+	blue = ArenaTeamCount( a, 1, n, qfalse );
+	if ( red < blue ) {
+		side = 0;
+	} else if ( blue < red ) {
+		side = 1;
+	} else if ( side < 0 ) {
+		side = 0;
+	}
+	ent->client->sess.arenaTeam = side ? TEAM_BLUE : TEAM_RED;
+}
+
+// "team red|blue": switch teams in a team arena, to the back of the new
+// team's queue. Leaving mid-fight loses the round for your old team.
+static void SetArenaTeam( gentity_t *ent, const char *name ) {
+	gclient_t	*cl = ent->client;
+	int			n = ent - g_entities;
+	int			a = cl->pers.arena;
+	int			side;
+
+	if ( a < 1 || a > numArenas || !arenas[a].teams ) {
+		trap_SendServerCommand( n, "print \"This arena has no teams: sides form each round. "
+			"Use \\arena <number> to pick an arena.\n\"" );
+		return;
+	}
+	if ( !Q_stricmp( name, "red" ) || !Q_stricmp( name, "r" ) ) {
+		side = 0;
+	} else if ( !Q_stricmp( name, "blue" ) || !Q_stricmp( name, "b" ) ) {
+		side = 1;
+	} else {
+		side = TeamSide( n );
+		trap_SendServerCommand( n, va( "print \"%s%sSwitch with \\team red or \\team blue.\n\"",
+			side >= 0 ? va( "You're on the %s team. ", teamNames[side] ) : "",
+			name[0] ? "Unknown team. " : "" ) );
+		return;
+	}
+	if ( side == TeamSide( n ) ) {
+		trap_SendServerCommand( n, va( "print \"You're already on the %s team.\n\"", teamNames[side] ) );
+		return;
+	}
+	cl->sess.arenaTeam = side ? TEAM_BLUE : TEAM_RED;
+	arenas[a].lastJoin = level.time;
+	ForgetChampion( n );
+	cl->pers.arenaQueueTime = level.time;
+	PutSpectator( ent );
+	ArenaPrint( a, va( "print \"%s" S_COLOR_WHITE " joined the %s team\n\"", cl->pers.netname, teamNames[side] ) );
+}
+
+/*
+================
 RA3_ClientBegin
 
 Everyone starts in an arena: bots go where a human is, humans to the arena
@@ -643,6 +767,8 @@ void RA3_ClientBegin( gentity_t *ent ) {
 		// Skirmish's "Start in" choice
 		ent->client->pers.arena = StartArena();
 	}
+	arenas[ent->client->pers.arena].lastJoin = level.time;
+	PickArenaTeam( ent, ent->client->pers.arena, qtrue );
 	ent->client->pers.arenaQueueTime = level.time;
 	ent->client->pers.arenaSitOut = qfalse;
 	ent->client->pers.arenaQueueShown = RA3_QUEUE_UNSENT;
@@ -653,8 +779,18 @@ void RA3_ClientBegin( gentity_t *ent ) {
 // After ClientBegin: tell the client where it is.
 void RA3_ClientBegun( gentity_t *ent ) {
 	int a = ent->client->pers.arena;
+	int side = TeamSide( ent - g_entities );
 
-	if ( !RA3_Active() || ( ent->r.svFlags & SVF_BOT ) ) {
+	if ( !RA3_Active() ) {
+		return;
+	}
+	ClientUserinfoChanged( ent - g_entities );	// arena and team for the HUD
+	if ( ent->r.svFlags & SVF_BOT ) {
+		return;
+	}
+	if ( arenas[a].teams && side >= 0 ) {
+		trap_SendServerCommand( ent - g_entities, va( "cp \"%s\n%s team\n\n" S_COLOR_WHITE
+			"Esc > Arena to change\n\"", arenas[a].name, teamNames[side] ) );
 		return;
 	}
 	trap_SendServerCommand( ent - g_entities, va( "cp \"%s\n\n" S_COLOR_WHITE
@@ -698,6 +834,8 @@ static void MoveToArena( gentity_t *ent, int a ) {
 	}
 	ForgetChampion( ent - g_entities );
 	cl->pers.arena = a;
+	arenas[a].lastJoin = level.time;
+	PickArenaTeam( ent, a, qfalse );
 	cl->pers.arenaQueueTime = level.time;
 	cl->pers.arenaSitOut = qfalse;
 	PutSpectator( ent );
@@ -763,11 +901,13 @@ qboolean RA3_ClientCommand( gentity_t *ent, const char *cmd ) {
 		return qtrue;
 	}
 	if ( !Q_stricmp( cmd, "jointeam" ) ) {
-		trap_SendServerCommand( ent - g_entities, "print \"Team arenas aren't supported yet.\n\"" );
+		trap_Argv( 1, arg, sizeof( arg ) );
+		SetArenaTeam( ent, arg );
 		return qtrue;
 	}
 	if ( !Q_stricmp( cmd, "team" ) ) {
-		trap_SendServerCommand( ent - g_entities, "print \"Use \\arena <number> to pick an arena.\n\"" );
+		trap_Argv( 1, arg, sizeof( arg ) );
+		SetArenaTeam( ent, arg );
 		return qtrue;
 	}
 	return qfalse;
@@ -795,13 +935,57 @@ static void SideNames( int a, int s, char *buf, int size ) {
 	}
 }
 
+// A team arena with everyone waiting on one team: the last to queue there
+// changes sides, so there's a round to play. Not while players are still
+// arriving: Skirmish adds its bots one at a time.
+#define RA3_BALANCE_WAIT_MS	5000
+
+static void BalanceTeams( int a ) {
+	int i, side, n = -1;
+
+	if ( level.time - arenas[a].lastJoin < RA3_BALANCE_WAIT_MS ) {
+		return;
+	}
+	for ( side = 0; side < 2; side++ ) {
+		if ( ArenaTeamCount( a, side, -1, qtrue ) >= 2 && !ArenaTeamCount( a, !side, -1, qtrue ) ) {
+			break;
+		}
+	}
+	if ( side == 2 ) {
+		return;
+	}
+	for ( i = 0; i < level.maxclients; i++ ) {
+		if ( ClientInArena( i, a ) && !level.clients[i].pers.arenaSitOut && TeamSide( i ) == side
+			&& ( n < 0 || level.clients[i].pers.arenaQueueTime >= level.clients[n].pers.arenaQueueTime ) ) {
+			n = i;
+		}
+	}
+	if ( n < 0 ) {
+		return;
+	}
+	level.clients[n].sess.arenaTeam = side ? TEAM_RED : TEAM_BLUE;
+	ForgetChampion( n );
+	ClientUserinfoChanged( n );
+	ArenaPrint( a, va( "print \"%s" S_COLOR_WHITE " moves to the %s team to even them up\n\"",
+		level.clients[n].pers.netname, teamNames[!side] ) );
+}
+
 static void StartRound( int a ) {
 	arena_t		*ar = &arenas[a];
 	qboolean	picked[MAX_CLIENTS];
 	char		names[2][256];
 	int			per, s, i, n;
 
-	per = QueueCount( a ) / 2;
+	if ( ar->teams ) {
+		BalanceTeams( a );
+		per = ArenaTeamCount( a, 0, -1, qtrue );
+		n = ArenaTeamCount( a, 1, -1, qtrue );
+		if ( n < per ) {
+			per = n;
+		}
+	} else {
+		per = QueueCount( a ) / 2;
+	}
 	if ( per > ar->teamSize ) {
 		per = ar->teamSize;
 	}
@@ -816,18 +1000,19 @@ static void StartRound( int a ) {
 	ClearFighters( a );
 	ar->perSide = per;
 
-	// last round's winners stay on as side 0, the queue fills the rest
-	i = 0;
-	for ( n = 0; n < ar->numChamps && i < per; n++ ) {
-		int c = ar->champs[n];
-		if ( c >= 0 && ClientInArena( c, a ) && !picked[c] ) {
-			ar->fighters[0][i++] = c;
-			picked[c] = qtrue;
-		}
-	}
+	// last round's winners stay on, as side 0 or on their team's side;
+	// the queue fills the rest (in team arenas, each team's own queue)
 	for ( s = 0; s < 2; s++ ) {
-		for ( i = s ? 0 : i; i < per; i++ ) {
-			n = NextInQueue( a, picked );
+		i = 0;
+		for ( n = 0; n < ar->numChamps && i < per && ( ar->teams || s == 0 ); n++ ) {
+			int c = ar->champs[n];
+			if ( c >= 0 && ClientInArena( c, a ) && !picked[c] && ( !ar->teams || TeamSide( c ) == s ) ) {
+				ar->fighters[s][i++] = c;
+				picked[c] = qtrue;
+			}
+		}
+		for ( ; i < per; i++ ) {
+			n = NextInQueue( a, picked, ar->teams ? s : -1 );
 			if ( n < 0 ) {
 				ClearFighters( a );
 				return;
@@ -836,8 +1021,13 @@ static void StartRound( int a ) {
 			picked[n] = qtrue;
 		}
 	}
-	ar->sideColor[0] = ar->champColor;
-	ar->sideColor[1] = !ar->champColor;
+	if ( ar->teams ) {
+		ar->sideColor[0] = 0;
+		ar->sideColor[1] = 1;
+	} else {
+		ar->sideColor[0] = ar->champColor;
+		ar->sideColor[1] = !ar->champColor;
+	}
 
 	ar->state = AS_COUNTDOWN;
 	ar->stateTime = level.time + RA3_COUNTDOWN_MS;
@@ -851,7 +1041,20 @@ static void StartRound( int a ) {
 
 	SideNames( a, 0, names[0], sizeof( names[0] ) );
 	SideNames( a, 1, names[1], sizeof( names[1] ) );
-	G_LogPrintf( "RA3: arena %i round, %iv%i\n", a, per, per );
+	{
+		char	nums[64];
+
+		nums[0] = 0;
+		for ( s = 0; s < 2; s++ ) {
+			for ( i = 0; i < per; i++ ) {
+				Q_strcat( nums, sizeof( nums ), va( " %i", ar->fighters[s][i] ) );
+			}
+			if ( !s ) {
+				Q_strcat( nums, sizeof( nums ), " vs" );
+			}
+		}
+		G_LogPrintf( "RA3: arena %i round, %iv%i:%s\n", a, per, per, nums );
+	}
 	ArenaPrint( a, va( "print \"%s" S_COLOR_WHITE " vs %s\n\"", names[0], names[1] ) );
 }
 
@@ -891,7 +1094,14 @@ static void EndRound( int a ) {
 	}
 
 	G_LogPrintf( "RA3: arena %i round over, winner side %i\n", a, ar->winner );
-	if ( ar->winner >= 0 ) {
+	if ( ar->winner >= 0 && ar->teams ) {
+		const char *score;
+
+		ar->score[ar->winner]++;
+		score = va( "%s %i - %i %s", teamNames[0], ar->score[0], ar->score[1], teamNames[1] );
+		ArenaPrint( a, va( "cp \"%s team wins the round\n\n%s\n\"", teamNames[ar->winner], score ) );
+		ArenaPrint( a, va( "print \"%s team wins the round: %s\n\"", teamNames[ar->winner], score ) );
+	} else if ( ar->winner >= 0 ) {
 		ar->champColor = ar->sideColor[ar->winner];
 		SideNames( a, ar->winner, names, sizeof( names ) );
 		msg = ar->perSide > 1 ? "win" : "wins";
@@ -940,6 +1150,28 @@ static void FinishRound( int a ) {
 	ar->state = AS_IDLE;
 }
 
+// Players are still arriving: someone joined the arena moments ago, or,
+// early in the map, someone is still loading. Skirmish adds its bots while
+// the human loads, and the first round shouldn't start without them.
+#define RA3_SETTLE_MS		2000
+#define RA3_LOAD_WAIT_MS	30000
+
+static qboolean Arriving( int a ) {
+	int i;
+
+	if ( level.time - arenas[a].lastJoin < RA3_SETTLE_MS ) {
+		return qtrue;
+	}
+	if ( level.time - level.startTime < RA3_LOAD_WAIT_MS ) {
+		for ( i = 0; i < level.maxclients; i++ ) {
+			if ( level.clients[i].pers.connected == CON_CONNECTING ) {
+				return qtrue;
+			}
+		}
+	}
+	return qfalse;
+}
+
 static void RunArena( int a ) {
 	arena_t	*ar = &arenas[a];
 	int		count, n, secs;
@@ -948,10 +1180,11 @@ static void RunArena( int a ) {
 	case AS_IDLE:
 	case AS_PRACTICE:
 		count = QueueCount( a );
-		if ( count >= 2 ) {
+		if ( count >= 2 && !Arriving( a ) ) {
 			StartRound( a );
-		} else if ( count == 1 ) {
-			n = NextInQueue( a, NULL );
+		} else if ( count >= 1 ) {
+			// alone, or waiting for the others: the first in line roams
+			n = NextInQueue( a, NULL, -1 );
 			if ( ar->state == AS_IDLE || ar->fighters[0][0] != n ) {
 				ar->state = AS_PRACTICE;
 				ClearFighters( a );
@@ -1036,7 +1269,8 @@ static int QueuePlace( int clientNum ) {
 	for ( i = 0; i < level.maxclients; i++ ) {
 		gclient_t *other = &level.clients[i];
 		if ( i == clientNum || !ClientInArena( i, a ) || other->pers.arenaSitOut
-			|| other->sess.sessionTeam != TEAM_SPECTATOR || FighterSide( a, i ) >= 0 ) {
+			|| other->sess.sessionTeam != TEAM_SPECTATOR || FighterSide( a, i ) >= 0
+			|| ( arenas[a].teams && TeamSide( i ) != TeamSide( clientNum ) ) ) {
 			continue;
 		}
 		if ( other->pers.arenaQueueTime < cl->pers.arenaQueueTime
@@ -1143,6 +1377,10 @@ static void UpdateArenaInfo( void ) {
 	for ( a = 1; a <= numArenas; a++ ) {
 		Info_SetValueForKey( info, va( "a%i", a ), arenas[a].name );
 		Info_SetValueForKey( info, va( "p%i", a ), va( "%i", ArenaPlayerCount( a ) ) );
+		if ( arenas[a].teams ) {
+			// rounds won by red and blue
+			Info_SetValueForKey( info, va( "t%i", a ), va( "%i %i", arenas[a].score[0], arenas[a].score[1] ) );
+		}
 	}
 	if ( strcmp( info, last ) ) {
 		Q_strncpyz( last, info, sizeof( last ) );

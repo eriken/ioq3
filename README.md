@@ -54,7 +54,8 @@ for Windows, Linux or other systems, use
   ladder, unlocked by beating the final.
 * **Rocket Arena.** A Skirmish game type on Rocket Arena 3's maps: each map
   holds several arenas where two sides fight with a full loadout, the winners
-  stay and the losers queue. Sides grow from 1v1 to 4v4 with the arena. The
+  stay and the losers queue. Sides grow from 1v1 to 4v4 with the arena, and
+  arenas made for 2v2 or more play red against blue teams. The
   maps aren't in the app: the launcher's **Install** button downloads
   Rocket Arena 3 (freely distributable, mirrored at
   [eriken/rocket-arena-3](https://github.com/eriken/rocket-arena-3)) and

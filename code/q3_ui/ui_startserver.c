@@ -838,15 +838,17 @@ static int ServerOptions_ArenaTeamSize( void ) {
 ServerOptions_RocketArenaBots
 
 Rocket Arena: bots for two full sides in the arena picked under "Start In",
-counting the human; one-on-one arenas get three, so opponents rotate. Bots
-already listed stay, new ones are picked at random. Runs again when
-"Start In" changes.
+counting the human; one-on-one arenas get three, so opponents rotate. Team
+arenas put the human's side on red and the other on blue. Bots already
+listed stay, new ones are picked at random. Runs again when "Start In"
+changes.
 =================
 */
 static void ServerOptions_RocketArenaBots( void ) {
 	static qboolean	seeded;
 	const char		*name;
-	int				teamSize, want, have, numBots, n, tries;
+	int				teamSize, n, tries, numBots;
+	qboolean		teams, bot;
 
 	if( !seeded ) {
 		srand( trap_Milliseconds() );
@@ -854,26 +856,29 @@ static void ServerOptions_RocketArenaBots( void ) {
 	}
 
 	teamSize = ServerOptions_ArenaTeamSize();
-	want = teamSize == 1 ? 3 : teamSize * 2 - 1;
-
-	// keep the first bots listed, up to the count; open the other slots
-	have = 0;
-	for( n = 1; n < PLAYER_SLOTS; n++ ) {
-		if( s_serveroptions.playerType[n].curvalue != 1 ) {
-			continue;
-		}
-		if( have < want && s_serveroptions.playerNameBuffers[n][0]
-			&& strcmp( s_serveroptions.playerNameBuffers[n], "--------" ) ) {
-			have++;
-			continue;
-		}
-		s_serveroptions.playerType[n].curvalue = n < 8 ? 0 : 2;
-	}
-
-	// fill up with random bots nobody else has
+	teams = ( teamSize >= 2 );
 	numBots = UI_GetNumBots();
-	for( n = 1; n < PLAYER_SLOTS && have < want && numBots > 0; n++ ) {
-		if( s_serveroptions.playerType[n].curvalue == 1 ) {
+
+	for( n = 1; n < PLAYER_SLOTS; n++ ) {
+		if( teams ) {
+			// red takes slots 0-5 with the human, blue 6-11
+			bot = ( n % ( PLAYER_SLOTS / 2 ) ) < teamSize;
+			s_serveroptions.playerTeam[n].curvalue = ( n < PLAYER_SLOTS / 2 ) ? 0 : 1;
+		} else {
+			bot = ( n <= 3 );
+		}
+		if( !bot ) {
+			s_serveroptions.playerType[n].curvalue = ( teams || n >= 8 ) ? 2 : 0;
+			continue;
+		}
+
+		// keep a bot already listed here, else pick one nobody else has
+		if( s_serveroptions.playerType[n].curvalue == 1 && s_serveroptions.playerNameBuffers[n][0]
+			&& strcmp( s_serveroptions.playerNameBuffers[n], "--------" ) ) {
+			continue;
+		}
+		s_serveroptions.playerType[n].curvalue = 0;
+		if( numBots <= 0 ) {
 			continue;
 		}
 		tries = 0;
@@ -882,8 +887,26 @@ static void ServerOptions_RocketArenaBots( void ) {
 		} while( BotAlreadySelected( name ) && ++tries < 64 );
 		Q_strncpyz( s_serveroptions.playerNameBuffers[n], name, sizeof( s_serveroptions.playerNameBuffers[n] ) );
 		s_serveroptions.playerType[n].curvalue = 1;
-		have++;
 	}
+	if( teams ) {
+		s_serveroptions.playerTeam[0].curvalue = 0;
+	}
+}
+
+
+/*
+=================
+ServerOptions_Teams
+
+Red and blue teams to pick: team game types, and Rocket Arena arenas made
+for two or more a side.
+=================
+*/
+static qboolean ServerOptions_Teams( void ) {
+	if( s_serveroptions.rocketarena ) {
+		return ServerOptions_ArenaTeamSize() >= 2;
+	}
+	return s_serveroptions.gametype >= GT_TEAM;
 }
 
 
@@ -1003,7 +1026,7 @@ static void ServerOptions_Start( void ) {
 		if( s_serveroptions.playerNameBuffers[n][0] == '-' ) {
 			continue;
 		}
-		if( s_serveroptions.gametype >= GT_TEAM ) {
+		if( ServerOptions_Teams() ) {
 			Com_sprintf( buf, sizeof(buf), "addbot %s %i %s\n", s_serveroptions.playerNameBuffers[n], skill,
 				playerTeam_list[s_serveroptions.playerTeam[n].curvalue] );
 		}
@@ -1014,7 +1037,7 @@ static void ServerOptions_Start( void ) {
 	}
 
 	// set player's team
-	if( dedicated == 0 && s_serveroptions.gametype >= GT_TEAM ) {
+	if( dedicated == 0 && ServerOptions_Teams() ) {
 		// send team command for vanilla q3 game qvm
 		trap_Cmd_ExecuteText( EXEC_APPEND, va( "wait 5; team %s\n", playerTeam_list[s_serveroptions.playerTeam[0].curvalue] ) );
 
@@ -1114,10 +1137,13 @@ static void ServerOptions_SetPlayerItems( void ) {
 	}
 
 	// teams
-	if( s_serveroptions.gametype < GT_TEAM ) {
+	if( !ServerOptions_Teams() ) {
+		for( n = 0; n < PLAYER_SLOTS; n++ ) {
+			s_serveroptions.playerTeam[n].generic.flags |= (QMF_INACTIVE|QMF_HIDDEN);
+		}
 		return;
 	}
-	for( n = start; n < PLAYER_SLOTS; n++ ) {
+	for( n = 0; n < PLAYER_SLOTS; n++ ) {
 		if( s_serveroptions.playerType[n].curvalue == 2 ) {
 			s_serveroptions.playerTeam[n].generic.flags |= (QMF_INACTIVE|QMF_HIDDEN);
 		}

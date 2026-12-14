@@ -226,6 +226,7 @@ typedef struct {
 	int			spectatorClient;	// for chasecam and follow mode
 	int			wins, losses;		// tournament stats
 	qboolean	teamLeader;			// true when this client is a team leader
+	team_t		arenaTeam;			// Rocket Arena team arenas: TEAM_RED, TEAM_BLUE or TEAM_FREE
 } clientSession_t;
 
 //
@@ -595,6 +596,7 @@ int RA3_BotOpponent( int clientNum );
 qboolean RA3_Teammates( int c1, int c2 );
 qboolean RA3_BotHold( int clientNum );
 const char *RA3_TeamSkin( int clientNum );
+int RA3_ArenaTeam( int clientNum );
 void RA3_SendArenas( int clientNum );
 void RA3_ClientBegin( gentity_t *ent );
 void RA3_ClientBegun( gentity_t *ent );

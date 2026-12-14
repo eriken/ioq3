@@ -886,8 +886,9 @@ void ClientUserinfoChanged( int clientNum ) {
 			client->pers.maxHealth, client->sess.wins, client->sess.losses, teamTask, teamLeader);
 	}
 	if ( RA3_Active() ) {
-		// which arena the player is in, for the arena menu
-		s = va( "%s\\ar\\%i", s, client->pers.arena );
+		// which arena the player is in, for the arena menu, and their team
+		// there (0 none, 1 red, 2 blue) for the HUD
+		s = va( "%s\\ar\\%i\\at\\%i", s, client->pers.arena, RA3_ArenaTeam( clientNum ) );
 	}
 
 	trap_SetConfigstring( CS_PLAYERS+clientNum, s );

@@ -44,14 +44,15 @@ void G_WriteClientSessionData( gclient_t *client ) {
 	const char	*s;
 	const char	*var;
 
-	s = va("%i %i %i %i %i %i %i", 
+	s = va("%i %i %i %i %i %i %i %i", 
 		client->sess.sessionTeam,
 		client->sess.spectatorNum,
 		client->sess.spectatorState,
 		client->sess.spectatorClient,
 		client->sess.wins,
 		client->sess.losses,
-		client->sess.teamLeader
+		client->sess.teamLeader,
+		client->sess.arenaTeam
 		);
 
 	var = va( "session%i", (int)(client - level.clients) );
@@ -72,23 +73,26 @@ void G_ReadSessionData( gclient_t *client ) {
 	int teamLeader;
 	int spectatorState;
 	int sessionTeam;
+	int arenaTeam = TEAM_FREE;
 
 	var = va( "session%i", (int)(client - level.clients) );
 	trap_Cvar_VariableStringBuffer( var, s, sizeof(s) );
 
-	sscanf( s, "%i %i %i %i %i %i %i",
+	sscanf( s, "%i %i %i %i %i %i %i %i",
 		&sessionTeam,
 		&client->sess.spectatorNum,
 		&spectatorState,
 		&client->sess.spectatorClient,
 		&client->sess.wins,
 		&client->sess.losses,
-		&teamLeader
+		&teamLeader,
+		&arenaTeam
 		);
 
 	client->sess.sessionTeam = (team_t)sessionTeam;
 	client->sess.spectatorState = (spectatorState_t)spectatorState;
 	client->sess.teamLeader = (qboolean)teamLeader;
+	client->sess.arenaTeam = ( arenaTeam == TEAM_RED || arenaTeam == TEAM_BLUE ) ? (team_t)arenaTeam : TEAM_FREE;
 }
 
 
@@ -114,6 +118,15 @@ void G_InitSessionData( gclient_t *client, char *userinfo ) {
 
 		// clear team so it's only used once
 		trap_Cvar_Set( "g_localTeamPref", "" );
+	}
+
+	// Rocket Arena: the team to play on in team arenas
+	if ( !Q_stricmp( value, "red" ) || !Q_stricmp( value, "r" ) ) {
+		sess->arenaTeam = TEAM_RED;
+	} else if ( !Q_stricmp( value, "blue" ) || !Q_stricmp( value, "b" ) ) {
+		sess->arenaTeam = TEAM_BLUE;
+	} else {
+		sess->arenaTeam = TEAM_FREE;
 	}
 
 	// initial team determination
