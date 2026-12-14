@@ -1195,6 +1195,41 @@ Obelisks
 ================
 */
 
+/*
+================
+Team_ObeliskStatus
+
+Overload: CS_FLAGSTATUS holds each obelisk's health in percent, "<red> <blue>",
+0 while destroyed, for the HUD: an obelisk out of sight is not in the client's
+snapshots. Sent in steps of 5 to keep regen and hits from flooding it.
+================
+*/
+static void Team_ObeliskStatus( gentity_t *obelisk ) {
+	static int	percent[TEAM_NUM_TEAMS] = { -1, -1, -1, -1 };
+	int			team, p;
+
+	team = obelisk->spawnflags;
+	if( team != TEAM_RED && team != TEAM_BLUE ) {
+		return;
+	}
+	p = 0;
+	if( obelisk->takedamage && obelisk->health > 0 && g_obeliskHealth.integer > 0 ) {
+		p = obelisk->health * 100 / g_obeliskHealth.integer;
+		p = ( p + 4 ) / 5 * 5;	// round up: 1% left still shows
+		if( p > 100 ) {
+			p = 100;
+		}
+	}
+	if( percent[team] == p && percent[OtherTeam( team )] >= 0 ) {
+		return;
+	}
+	percent[team] = p;
+	if( percent[OtherTeam( team )] < 0 ) {
+		percent[OtherTeam( team )] = 100;
+	}
+	trap_SetConfigstring( CS_FLAGSTATUS, va( "%i %i", percent[TEAM_RED], percent[TEAM_BLUE] ) );
+}
+
 static void ObeliskRegen( gentity_t *self ) {
 	self->nextthink = level.time + g_obeliskRegenPeriod.integer * 1000;
 	if( self->health >= g_obeliskHealth.integer ) {
@@ -1209,6 +1244,7 @@ static void ObeliskRegen( gentity_t *self ) {
 
 	self->activator->s.modelindex2 = self->health * 0xff / g_obeliskHealth.integer;
 	self->activator->s.frame = 0;
+	Team_ObeliskStatus( self );
 }
 
 
@@ -1220,6 +1256,7 @@ static void ObeliskRespawn( gentity_t *self ) {
 	self->nextthink = level.time + g_obeliskRegenPeriod.integer * 1000;
 
 	self->activator->s.frame = 0;
+	Team_ObeliskStatus( self );
 }
 
 
@@ -1233,6 +1270,7 @@ static void ObeliskDie( gentity_t *self, gentity_t *inflictor, gentity_t *attack
 	CalculateRanks();
 
 	self->takedamage = qfalse;
+	Team_ObeliskStatus( self );
 	self->think = ObeliskRespawn;
 	self->nextthink = level.time + g_obeliskRespawnDelay.integer * 1000;
 
@@ -1301,6 +1339,7 @@ static void ObeliskPain( gentity_t *self, gentity_t *attacker, int damage ) {
 	}
 	self->activator->s.frame = 1;
 	AddScore(attacker, self->r.currentOrigin, actualDamage);
+	Team_ObeliskStatus( self );
 }
 
 // spawn invisible damagable obelisk entity / harvester base trigger.
@@ -1327,6 +1366,8 @@ gentity_t *SpawnObelisk( vec3_t origin, vec3_t mins, vec3_t maxs, int team ) {
 		ent->pain = ObeliskPain;
 		ent->think = ObeliskRegen;
 		ent->nextthink = level.time + g_obeliskRegenPeriod.integer * 1000;
+		ent->spawnflags = team;
+		Team_ObeliskStatus( ent );
 	}
 	if( g_gametype.integer == GT_HARVESTER ) {
 		ent->r.contents = CONTENTS_TRIGGER;

@@ -1034,6 +1034,9 @@ typedef struct {
 	int				scores1, scores2;		// from configstrings
 	int				redflag, blueflag;		// flag status from configstrings
 	int				flagStatus;
+#ifdef TEAMARENA
+	int				obeliskHealth[TEAM_NUM_TEAMS];	// Overload, percent
+#endif
 
 	qboolean  newHud;
 

@@ -480,6 +480,30 @@ CG_DrawStatusBarFlag
 static void CG_DrawStatusBarFlag( float x, int team ) {
 	CG_DrawFlagModel( x, 480 - ICON_SIZE, ICON_SIZE, ICON_SIZE, team, qfalse );
 }
+
+#ifdef TEAMARENA
+/*
+================
+CG_DrawStatusBarSkulls
+
+Harvester: the skulls you carry, in the other team's colour, with their count.
+================
+*/
+static void CG_DrawStatusBarSkulls( float x, int count ) {
+	const char	*s;
+	qhandle_t	icon;
+
+	if( cg.snap->ps.persistant[PERS_TEAM] == TEAM_BLUE ) {
+		icon = cgs.media.redCubeIcon;
+	} else {
+		icon = cgs.media.blueCubeIcon;
+	}
+	CG_DrawPic( x, 480 - ICON_SIZE, ICON_SIZE, ICON_SIZE, icon );
+
+	s = va( "%i", count > 99 ? 99 : count );
+	CG_DrawBigString( x + ICON_SIZE - CG_DrawStrlen( s ) * BIGCHAR_WIDTH, 480 - BIGCHAR_HEIGHT, s, 1.0F );
+}
+#endif
 #endif // MISSIONPACK
 
 /*
@@ -563,6 +587,11 @@ static void CG_DrawStatusBar( void ) {
 	} else if( cg.predictedPlayerState.powerups[PW_NEUTRALFLAG] ) {
 		CG_DrawStatusBarFlag( 185 + CHAR_WIDTH*3 + TEXT_ICON_SPACE + ICON_SIZE, TEAM_FREE );
 	}
+#ifdef TEAMARENA
+	else if( cgs.gametype == GT_HARVESTER && cg.snap->ps.generic1 > 0 ) {
+		CG_DrawStatusBarSkulls( 185 + CHAR_WIDTH*3 + TEXT_ICON_SPACE + ICON_SIZE, cg.snap->ps.generic1 );
+	}
+#endif
 
 	if ( ps->stats[ STAT_ARMOR ] ) {
 		origin[0] = 90;
@@ -1007,6 +1036,37 @@ static void CG_DrawUpperRight(stereoFrame_t stereoFrame)
 ===========================================================================================
 */
 
+#ifdef TEAMARENA
+/*
+=================
+CG_DrawObeliskHealth
+
+Overload: a team's obelisk health as a bar over its score box.
+=================
+*/
+static void CG_DrawObeliskHealth( int x, int y, int w, int team ) {
+	vec4_t	color;
+	int		health = cgs.obeliskHealth[team];
+	int		barHeight = 6;
+	const char *s;
+
+	// percent, centred over the bar, or DOWN while destroyed
+	s = health > 0 ? va( "%i%%", health ) : "DOWN";
+	CG_DrawSmallString( x + ( w - CG_DrawStrlen( s ) * SMALLCHAR_WIDTH ) / 2, y, s, 1.0F );
+
+	y += SMALLCHAR_HEIGHT + 2;
+	color[0] = color[1] = color[2] = 0.1f;
+	color[3] = 0.6f;
+	CG_FillRect( x, y, w, barHeight, color );
+
+	color[0] = team == TEAM_RED ? 1.0f : 0.0f;
+	color[1] = 0.0f;
+	color[2] = team == TEAM_BLUE ? 1.0f : 0.0f;
+	color[3] = 0.8f;
+	CG_FillRect( x, y, w * health / 100, barHeight, color );
+}
+#endif
+
 /*
 =================
 CG_DrawScores
@@ -1058,6 +1118,12 @@ static float CG_DrawScores( float y ) {
 				}
 			}
 		}
+#ifdef TEAMARENA
+		if ( cgs.gametype == GT_OBELISK ) {
+			y1 = y - BIGCHAR_HEIGHT - 8;
+			CG_DrawObeliskHealth( x, y1 - 4, w, TEAM_BLUE );
+		}
+#endif
 		color[0] = 1.0f;
 		color[1] = 0.0f;
 		color[2] = 0.0f;
@@ -1082,6 +1148,26 @@ static float CG_DrawScores( float y ) {
 				}
 			}
 		}
+#ifdef TEAMARENA
+		if ( cgs.gametype == GT_OBELISK ) {
+			y1 = y - BIGCHAR_HEIGHT - 8;
+			CG_DrawObeliskHealth( x, y1 - 4, w, TEAM_RED );
+		}
+		if ( cgs.gametype == GT_1FCTF ) {
+			// the neutral flag: at its stand, carried by red or blue, or dropped
+			int		size = BIGCHAR_HEIGHT + 8;
+			int		icon;
+
+			switch( cgs.flagStatus ) {
+			case FLAG_TAKEN_RED:	icon = 1; break;
+			case FLAG_TAKEN_BLUE:	icon = 2; break;
+			case FLAG_DROPPED:		icon = 3; break;
+			default:				icon = 0; break;
+			}
+			y1 = y - BIGCHAR_HEIGHT - 8;
+			CG_DrawPic( x + ( 640 - x - size ) / 2, y1 - 4, size, size, cgs.media.flagShader[icon] );
+		}
+#endif
 
 		if ( cgs.gametype >= GT_CTF ) {
 			v = cgs.capturelimit;

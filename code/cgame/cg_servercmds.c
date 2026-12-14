@@ -203,6 +203,26 @@ static void CG_ParseWarmup( void ) {
 	cg.warmup = warmup;
 }
 
+#ifdef TEAMARENA
+/*
+================
+CG_ParseObeliskHealth
+
+Overload: "<red> <blue>" obelisk health in percent, see Team_ObeliskStatus.
+================
+*/
+static void CG_ParseObeliskHealth( const char *str ) {
+	char	*p = (char *)str;
+
+	if( !str[0] ) {
+		cgs.obeliskHealth[TEAM_RED] = cgs.obeliskHealth[TEAM_BLUE] = 100;
+		return;
+	}
+	cgs.obeliskHealth[TEAM_RED] = atoi( COM_Parse( &p ) );
+	cgs.obeliskHealth[TEAM_BLUE] = atoi( COM_Parse( &p ) );
+}
+#endif
+
 /*
 ================
 CG_SetConfigValues
@@ -225,6 +245,9 @@ void CG_SetConfigValues( void ) {
 	else if( cgs.gametype == GT_1FCTF ) {
 		s = CG_ConfigString( CS_FLAGSTATUS );
 		cgs.flagStatus = s[0] - '0';
+	}
+	else if( cgs.gametype == GT_OBELISK ) {
+		CG_ParseObeliskHealth( CG_ConfigString( CS_FLAGSTATUS ) );
 	}
 #endif
 	cg.warmup = atoi( CG_ConfigString( CS_WARMUP ) );
@@ -360,6 +383,9 @@ static void CG_ConfigStringModified( void ) {
 #ifdef TEAMARENA
 		else if( cgs.gametype == GT_1FCTF ) {
 			cgs.flagStatus = str[0] - '0';
+		}
+		else if( cgs.gametype == GT_OBELISK ) {
+			CG_ParseObeliskHealth( str );
 		}
 #endif
 	}
