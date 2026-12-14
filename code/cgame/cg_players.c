@@ -643,13 +643,54 @@ static void CG_ColorFromString( const char *v, vec3_t color ) {
 
 /*
 ===================
+CG_ResetClientEntities
+
+Restart the animations of a client's player and bodies, which may be in
+frames that only another model has. Takes the frames from the client's
+current clientinfo.
+===================
+*/
+static void CG_ResetClientEntities( int clientNum ) {
+	int i;
+
+	for ( i = 0 ; i < MAX_GENTITIES ; i++ ) {
+		if ( cg_entities[i].currentState.clientNum == clientNum
+			&& cg_entities[i].currentState.eType == ET_PLAYER ) {
+			CG_ResetPlayerEntity( &cg_entities[i] );
+		}
+	}
+}
+
+/*
+===================
 CG_LoadClientInfo
 
 Load it now, taking the disk hits.
 This will usually be deferred to a safe time
 ===================
 */
+/*
+===================
+CG_HasSkins
+
+Whether a client's model and head have skins with these names, looked up
+quietly: loading a missing skin prints warnings.
+===================
+*/
+static qboolean CG_HasSkins( clientInfo_t *ci, const char *teamName, const char *skinName, const char *headSkinName ) {
+	char		filename[MAX_QPATH];
+	const char	*headName = ci->headModelName;
+
+	if ( !headName[0] ) {
+		headName = ci->modelName;
+	}
+	return CG_FindClientModelFile( filename, sizeof( filename ), ci, teamName, ci->modelName, skinName, "lower", "skin" )
+		&& CG_FindClientModelFile( filename, sizeof( filename ), ci, teamName, ci->modelName, skinName, "upper", "skin" )
+		&& CG_FindClientHeadFile( filename, sizeof( filename ), ci, teamName, headName, headSkinName, "head", "skin" );
+}
+
 static void CG_LoadClientInfo( int clientNum, clientInfo_t *ci ) {
+	const char	*skin, *headSkin;
 	const char	*dir, *fallback;
 	int			i, modelloaded;
 	const char	*s;
@@ -668,8 +709,26 @@ static void CG_LoadClientInfo( int clientNum, clientInfo_t *ci ) {
 		strcat( teamname, "/" );
 	}
 #endif
+
+	// Rocket Arena dresses team rounds in red and blue outside team game
+	// types. Team Arena's characters keep those skins only in team folders:
+	// use its default teams' when there's no plain one. A model with no red
+	// and blue skins at all keeps its default one.
+	skin = ci->skinName;
+	headSkin = ci->headSkinName;
+	if ( !teamname[0] && ( !Q_stricmp( skin, "red" ) || !Q_stricmp( skin, "blue" ) )
+		&& !CG_HasSkins( ci, "", skin, headSkin ) ) {
+		Com_sprintf( teamname, sizeof( teamname ), "%s/",
+			!Q_stricmp( skin, "blue" ) ? DEFAULT_BLUETEAM_NAME : DEFAULT_REDTEAM_NAME );
+		if ( !CG_HasSkins( ci, teamname, skin, headSkin ) ) {
+			teamname[0] = 0;
+			skin = "default";
+			headSkin = "default";
+		}
+	}
+
 	modelloaded = qtrue;
-	if ( !CG_RegisterClientModelname( ci, ci->modelName, ci->skinName, ci->headModelName, ci->headSkinName, teamname ) ) {
+	if ( !CG_RegisterClientModelname( ci, ci->modelName, skin, ci->headModelName, headSkin, teamname ) ) {
 		if ( cg_buildScript.integer ) {
 			CG_Error( "CG_RegisterClientModelname( %s, %s, %s, %s %s ) failed", ci->modelName, ci->skinName, ci->headModelName, ci->headSkinName, teamname );
 		}
@@ -725,12 +784,7 @@ static void CG_LoadClientInfo( int clientNum, clientInfo_t *ci ) {
 
 	// reset any existing players and bodies, because they might be in bad
 	// frames for this new model
-	for ( i = 0 ; i < MAX_GENTITIES ; i++ ) {
-		if ( cg_entities[i].currentState.clientNum == clientNum
-			&& cg_entities[i].currentState.eType == ET_PLAYER ) {
-			CG_ResetPlayerEntity( &cg_entities[i] );
-		}
-	}
+	CG_ResetClientEntities( clientNum );
 }
 
 /*
@@ -875,6 +929,7 @@ CG_NewClientInfo
 */
 void CG_NewClientInfo( int clientNum ) {
 	clientInfo_t *ci;
+	qboolean	modelChanged;
 	clientInfo_t newInfo;
 	const char	*configstring;
 	const char	*v;
@@ -1061,7 +1116,15 @@ void CG_NewClientInfo( int clientNum ) {
 
 	// replace whatever was there with the new one
 	newInfo.infoValid = qtrue;
+	modelChanged = ci->legsModel != newInfo.legsModel || ci->torsoModel != newInfo.torsoModel
+		|| ci->headModel != newInfo.headModel;
 	*ci = newInfo;
+
+	// a model copied from another player, or loaded above, may lack frames
+	// the old one had: restart the animations with the new model's frames
+	if ( modelChanged ) {
+		CG_ResetClientEntities( clientNum );
+	}
 }
 
 
