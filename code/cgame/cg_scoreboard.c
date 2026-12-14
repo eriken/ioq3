@@ -172,7 +172,8 @@ static void CG_DrawClientScore( int y, score_t *score, float *color, float fade,
 	if ( score->ping == -1 ) {
 		Com_sprintf(string, sizeof(string),
 			" connecting    %s", ci->name);
-	} else if ( ci->team == TEAM_SPECTATOR ) {
+	} else if ( ci->team == TEAM_SPECTATOR && !ci->arenaTeam ) {
+		// (Rocket Arena team players waiting their turn are still playing)
 		Com_sprintf(string, sizeof(string),
 			" SPECT %3i %4i %s", score->ping, score->time, ci->name);
 	} else {
@@ -188,7 +189,7 @@ static void CG_DrawClientScore( int y, score_t *score, float *color, float fade,
 		localClient = qtrue;
 
 		if ( cg.snap->ps.persistant[PERS_TEAM] == TEAM_SPECTATOR 
-			|| cgs.gametype >= GT_TEAM ) {
+			|| cgs.gametype >= GT_TEAM || ci->arenaTeam ) {
 			rank = -1;
 		} else {
 			rank = cg.snap->ps.persistant[PERS_RANK] & ~RANK_TIED_FLAG;
@@ -258,6 +259,38 @@ static int CG_TeamScoreboard( int y, team_t team, float fade, int maxClients, in
 
 /*
 =================
+CG_ArenaScoreboard
+
+Rocket Arena team arenas: the players of one team in an arena, or with
+arenaTeam 0, everyone else.
+=================
+*/
+static int CG_ArenaScoreboard( int y, int arena, int arenaTeam, float fade, int maxClients, int lineHeight ) {
+	int				i, count;
+	score_t			*score;
+	clientInfo_t	*ci;
+	qboolean		onTeam;
+	float			color[4];
+
+	color[0] = color[1] = color[2] = 1.0;
+	color[3] = fade;
+
+	count = 0;
+	for ( i = 0 ; i < cg.numScores && count < maxClients ; i++ ) {
+		score = &cg.scores[i];
+		ci = &cgs.clientinfo[ score->client ];
+		onTeam = ( ci->arena == arena && ci->arenaTeam );
+		if ( arenaTeam ? ( !onTeam || ci->arenaTeam != arenaTeam ) : onTeam ) {
+			continue;
+		}
+		CG_DrawClientScore( y + lineHeight * count, score, color, fade, lineHeight == SB_NORMAL_HEIGHT );
+		count++;
+	}
+	return count;
+}
+
+/*
+=================
 CG_DrawScoreboard
 
 Draw the normal in-game scoreboard
@@ -271,6 +304,8 @@ qboolean CG_DrawOldScoreboard( void ) {
 	int maxClients;
 	int lineHeight;
 	int topBorderSize, bottomBorderSize;
+	qboolean	arenaTeams;
+	int		arenaScores[2], arena;
 
 	// don't draw amuthing if the menu or console is up
 	if ( cg_paused.integer ) {
@@ -314,8 +349,24 @@ qboolean CG_DrawOldScoreboard( void ) {
 		CG_DrawBigString( x, y, s, fade );
 	}
 
+	arenaTeams = CG_ArenaTeamScores( &arenaScores[0], &arenaScores[1], &n1 );
+	arena = cgs.clientinfo[ cg.clientNum ].arena;
+
 	// current rank
-	if ( cgs.gametype < GT_TEAM) {
+	if ( arenaTeams ) {
+		// Rocket Arena team arena: rounds won
+		if ( arenaScores[0] == arenaScores[1] ) {
+			s = va( "Teams are tied at %i", arenaScores[0] );
+		} else if ( arenaScores[0] > arenaScores[1] ) {
+			s = va( "Red leads %i to %i", arenaScores[0], arenaScores[1] );
+		} else {
+			s = va( "Blue leads %i to %i", arenaScores[1], arenaScores[0] );
+		}
+		w = CG_DrawStrlen( s ) * BIGCHAR_WIDTH;
+		x = ( SCREEN_WIDTH - w ) / 2;
+		y = 60;
+		CG_DrawBigString( x, y, s, fade );
+	} else if ( cgs.gametype < GT_TEAM) {
 		if (cg.snap->ps.persistant[PERS_TEAM] != TEAM_SPECTATOR ) {
 			s = va("%s place with %i",
 				CG_PlaceString( cg.snap->ps.persistant[PERS_RANK] + 1 ),
@@ -365,7 +416,27 @@ qboolean CG_DrawOldScoreboard( void ) {
 
 	localClient = qfalse;
 
-	if ( cgs.gametype >= GT_TEAM ) {
+	if ( arenaTeams ) {
+		//
+		// Rocket Arena team arena: the leading team first, then everyone
+		// in other arenas
+		//
+		int		first = ( arenaScores[1] > arenaScores[0] ) ? 2 : 1;
+
+		y += lineHeight/2;
+		for ( i = 0; i < 2; i++ ) {
+			int		t = i ? 3 - first : first;
+
+			n1 = CG_ArenaScoreboard( y, arena, t, fade, maxClients, lineHeight );
+			CG_DrawTeamBackground( 0, y - topBorderSize, 640, n1 * lineHeight + bottomBorderSize, 0.33f,
+				t == 1 ? TEAM_RED : TEAM_BLUE );
+			y += (n1 * lineHeight) + BIGCHAR_HEIGHT;
+			maxClients -= n1;
+		}
+		n1 = CG_ArenaScoreboard( y, arena, 0, fade, maxClients, lineHeight );
+		y += (n1 * lineHeight) + BIGCHAR_HEIGHT;
+
+	} else if ( cgs.gametype >= GT_TEAM ) {
 		//
 		// teamplay scoreboard
 		//

@@ -1083,7 +1083,7 @@ Rocket Arena team arenas: rounds won by red and blue in your arena, and
 your team there (1 red, 2 blue). qfalse when you're not in one.
 =================
 */
-static qboolean CG_ArenaTeamScores( int *red, int *blue, int *team ) {
+qboolean CG_ArenaTeamScores( int *red, int *blue, int *team ) {
 	const char	*info, *s;
 	int			a;
 

@@ -313,6 +313,9 @@ typedef struct {
 
 	int				botSkill;		// 0 = not bot, 1-5 = bot
 
+	int				arena;			// Rocket Arena: the arena the player is in
+	int				arenaTeam;		// and its team there, in team arenas (1 red, 2 blue)
+
 	vec3_t			color1;
 	vec3_t			color2;
 	
@@ -1457,6 +1460,7 @@ void CG_DrawInformation( void );
 // cg_scoreboard.c
 //
 qboolean CG_DrawOldScoreboard( void );
+qboolean CG_ArenaTeamScores( int *red, int *blue, int *team );
 void CG_DrawTourneyScoreboard( void );
 
 //

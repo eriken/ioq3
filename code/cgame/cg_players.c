@@ -969,6 +969,9 @@ void CG_NewClientInfo( int clientNum ) {
 	newInfo.c2RGBA[3] = 255;
 
 	// bot skill
+	newInfo.arena = atoi( Info_ValueForKey( configstring, "ar" ) );
+	newInfo.arenaTeam = atoi( Info_ValueForKey( configstring, "at" ) );
+
 	v = Info_ValueForKey( configstring, "skill" );
 	newInfo.botSkill = atoi( v );
 
