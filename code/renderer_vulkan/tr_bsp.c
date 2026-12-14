@@ -136,6 +136,44 @@ R_LoadLightmaps
 ===============
 */
 #define	LIGHTMAP_SIZE	128
+
+/*
+===============
+R_LoadExternalLightmaps
+
+Lightmaps that q3map2 wrote to files beside the map (maps/<name>/lm_0000.tga
+or .png, lm_0001, ...) instead of into the BSP, as Rocket Arena 3's maps do.
+They can be any size; the BSP's lightmap coordinates already match.
+===============
+*/
+static void R_LoadExternalLightmaps( void ) {
+	unsigned char	*pic;
+	uint32_t		width, height, j;
+	int				i;
+
+	if ( r_vertexLight->integer ) {
+		return;
+	}
+
+	for ( i = 0; i < MAX_LIGHTMAPS; i++ ) {
+		R_LoadImage( va( "maps/%s/lm_%04d.tga", s_worldData.baseName, i ), &pic, &width, &height );
+		if ( !pic ) {
+			break;
+		}
+		for ( j = 0; j < width * height; j++ ) {
+			R_ColorShiftLightingBytes( &pic[j*4], &pic[j*4] );
+			pic[j*4+3] = 255;
+		}
+		tr.lightmaps[i] = R_CreateImage( va( "*lightmap%d", i ), pic, width, height, qfalse, qfalse, GL_CLAMP );
+		ri.Free( pic );
+	}
+	tr.numLightmaps = i;
+
+	if ( tr.numLightmaps ) {
+		ri.Printf( PRINT_ALL, "...loaded %i external lightmaps\n", tr.numLightmaps );
+	}
+}
+
 static	void R_LoadLightmaps( lump_t *l ) {
 	byte		*buf, *buf_p;
 	int			len;
@@ -147,6 +185,7 @@ static	void R_LoadLightmaps( lump_t *l ) {
 
     len = l->filelen;
 	if ( !len ) {
+		R_LoadExternalLightmaps();
 		return;
 	}
 	buf = fileBase + l->fileofs;
