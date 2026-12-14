@@ -1,12 +1,13 @@
 # ioq3 for Apple Silicon
 
 An unofficial fork of [ioquake3](https://github.com/ioquake/ioq3) that runs
-_Quake III Arena_ and _Team Arena_ on Apple Silicon Macs, with a Vulkan
-renderer on Metal through MoltenVK.
+_Quake III Arena_ on Apple Silicon Macs, with a Vulkan renderer on Metal
+through MoltenVK. It's one game: _Team Arena_'s maps and game types and a
+Rocket Arena mode are built in.
 
 <p align="center">
   <img src="docs/images/launcher.png" width="720"
-       alt="The ioquake3 launcher: game data found, Quake III Arena selected, and a Play button">
+       alt="The ioquake3 launcher: game data found and a Play button">
 </p>
 
 **This is not ioquake3.** Nearly everything here is the work of the ioquake3
@@ -44,14 +45,26 @@ for Windows, Linux or other systems, use
 * **A launcher.** `ioquake3.app` opens a small launcher that imports the game
   data from your GOG or Steam copy and starts the game. The game, the
   dedicated server and the game code all live inside the one app.
-* **One game, no mods.** When _Team Arena_ is installed, its maps, game types
-  (One Flag CTF, Overload, Harvester) and bots are part of the base game, in
-  Skirmish and in a bonus tier of the single player ladder. Rocket Arena's
-  game mode is built in too. Mods aren't supported: there's no Mods menu, and `fs_game`
-  is ignored.
+* **Team Arena built in.** If you own _Team Arena_, there's no separate game
+  to start: its maps, models, weapons, power-ups and bots load into
+  _Quake III Arena_. Its game types, One Flag CTF, Overload and Harvester,
+  are in Skirmish with its team maps, and the HUD shows their status
+  (obelisk health, the white flag, the skulls you carry). Tournament gains
+  its four duel maps, which are also a bonus tier of the single player
+  ladder, unlocked by beating the final.
+* **Rocket Arena.** A Skirmish game type on Rocket Arena 3's maps: each map
+  holds several arenas where two sides fight with a full loadout, the winners
+  stay and the losers queue. Sides grow from 1v1 to 4v4 with the arena. The
+  maps aren't included; see `misc/rocket-arena/README.md` to build them from
+  your copy of the mod. Maps with external lightmaps, as some of them have,
+  are lit properly.
+* **No mods.** _Team Arena_ and Rocket Arena are built in instead, so
+  there's no Mods menu, and `fs_game` and `fs_basegame` are ignored.
 * **A leaner menu.** Options that only applied to OpenGL or other platforms
-  are removed. The game skips the intro movies, starts at the main menu and
-  quits without the credits screens.
+  are removed, as are the leftover PunkBuster switches and the single player
+  Reset button. Pure Server only shows when you host a multiplayer game. The
+  game skips the intro movies, starts at the main menu and quits without the
+  credits screens.
 * **More settings in the menu.** System Setup > Graphics has V-Sync, Max FPS,
   Brightness, Anisotropic Filter and Anti-aliasing (MSAA), and Game Options has Field of View. With
   V-Sync on, the game runs at the display's refresh rate and ignores Max FPS.
@@ -63,8 +76,9 @@ for Windows, Linux or other systems, use
   `qagame` modules built from this source take priority over the ones in the
   game's pk3 files, except on pure servers.
 
-Multiplayer remains compatible with standard Quake III servers and clients
-(protocol 71).
+Multiplayer still uses the standard Quake III protocol (71), so you can join
+plain Quake III servers. Servers that run a mod can't be joined, since mods
+aren't supported.
 
 ## Playing
 
@@ -81,12 +95,14 @@ from GOG or Steam). The data isn't free, only the engine source is.
      [innoextract](https://constexpr.org/innoextract/).
    * **Steam:** it gives you a [SteamCMD](https://developer.valvesoftware.com/wiki/SteamCMD)
      command to download the Windows version in Terminal, then imports it.
-   * **Game files you already have:** pick the folder that holds `baseq3`
-     (and `missionpack` for _Team Arena_).
+   * **Game files you already have:** pick the folder that holds `baseq3`,
+     and `missionpack` if you own _Team Arena_.
 
    innoextract and SteamCMD come from [Homebrew](https://brew.sh); the
    launcher shows the commands to install them.
 3. Click **Play**.
+4. Optionally, for Rocket Arena, build its map pack from your copy of
+   Rocket Arena 3 as described in `misc/rocket-arena/README.md`.
 
 Releases are signed with a Developer ID and notarized by Apple, so macOS
 opens them without a security warning.
@@ -138,6 +154,8 @@ unsigned DMG until it adds its own. The same document covers setting them up.
   of cvars and commands, and notes on standalone games and the QVM tools.
   Most of it applies here too; what it says about mods doesn't.
 * `docs/vulkan-readme.md`: the Vulkan renderer and its settings.
+* `misc/rocket-arena/README.md`: Rocket Arena's rules and building its map
+  pack.
 * `docs/voip-readme.txt`: built-in voice chat.
 * `docs/id-readme.txt`: id Software's readme from the original source release.
 * The [ioquake3 Player's Guide](https://ioquake3.org/help/players-guide/) and

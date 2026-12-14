@@ -125,6 +125,11 @@ start the game binary directly (not through a script) with
 Start ioquake3. Vulkan is the only renderer (`cl_renderer vulkan`); an old
 config naming `opengl1` or `opengl2` is reset to it automatically.
 
+Maps compiled with external lightmaps (`q3map2 -external`, as some of
+Rocket Arena 3's are) keep them beside the map, in `maps/<name>/lm_0000.tga`
+or `.png` and so on. When a map has no lightmaps of its own, the renderer
+loads those.
+
 
 -------------------------------------------------------------------------------
   CONSOLE COMMANDS

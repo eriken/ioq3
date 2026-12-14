@@ -1,8 +1,9 @@
 # Contributing
 
 This is a fork of [ioquake3](https://github.com/ioquake/ioq3) with one goal:
-run _Quake III Arena_ and _Team Arena_ well on **Apple Silicon Macs**, with
-the Vulkan renderer on Metal. Contributions that fit that goal are welcome.
+run _Quake III Arena_, with _Team Arena_ and Rocket Arena built in, well on
+**Apple Silicon Macs**, with the Vulkan renderer on Metal. Contributions that
+fit that goal are welcome.
 
 ## What this fork won't take
 
@@ -22,9 +23,8 @@ Before opening an issue, check whether it also happens in ioquake3:
   everyone. Fixes are merged into this fork from there.
 
 A good report says which release you're using (shown at the bottom of the
-launcher), your Mac and macOS version, whether you're playing _Quake III
-Arena_ or _Team Arena_, and the steps that cause the problem. For a crash,
-attach the crash report from Console.app.
+launcher), your Mac and macOS version, the game type and map, and the steps
+that cause the problem. For a crash, attach the crash report from Console.app.
 
 Questions are fine as issues too.
 
