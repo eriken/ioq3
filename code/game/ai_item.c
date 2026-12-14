@@ -699,7 +699,8 @@ mpterra1-3 on slow processors.  At least it's just a one time hit.
 */
 void LevelItemSetup(void)
 {
-	int i, j, insert, avoid_area;
+	int i, avoid_area;
+	qboolean insert;
 	float points, pickups;
 	vec3_t floor;
 	trace_t trace;

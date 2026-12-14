@@ -433,7 +433,6 @@ true when the requested client is on the same team.
 */
 qboolean BotSameTeam(bot_state_t *bs, gentity_t *ent)
 {
-	int team;
 
 	// You are always on your own team
 	if (bs->ent == ent)
@@ -685,7 +684,6 @@ BotRandomOpponentName
 char *BotRandomOpponentName(bot_state_t *bs)
 {
 	int i, choice, num_opponents;
-	char buf[MAX_INFO_STRING];
 	gentity_t *opponents[MAX_CLIENTS];
 	static int index = 0;
 	static char name_cache[2][MAX_NETNAME];

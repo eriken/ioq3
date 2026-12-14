@@ -379,7 +379,6 @@ BotScanPlayerEvents
 void BotScanPlayerEvents(bot_state_t *bs, gentity_t *ent)
 {
 	int event, param, time, entitynum;
-	char buf[128];
 
 	// Read event data from the player
 	event = ent->s.event;
@@ -407,7 +406,6 @@ BotScanNonplayerEvents
 void BotScanNonplayerEvents(bot_state_t *bs, gentity_t *ent)
 {
 	int event, param, time;
-	char buf[128];
 
 	// Some events are stored in temporary event objects
 	if (ent->s.eType > ET_EVENTS)
@@ -837,8 +835,6 @@ BotTrackMissileShot
 */
 void BotTrackMissileShot(bot_state_t *bs, gentity_t *bolt)
 {
-	int low, high, mid;
-	float dist, height;
 	bot_missile_shot_t *shot;
 	qboolean insert;
 
@@ -877,7 +873,6 @@ Scan an entity which was confirmed to be a missile.
 void BotScanMissile(bot_state_t *bs, gentity_t *bolt)
 {
 	int bot_team;
-	trace_t trace;
 
 	// If this is the bot's own missile, track it for accuracy calculations
 	if (bolt->r.ownerNum == bs->client)
@@ -995,9 +990,6 @@ and bs->damaged).
 void BotScanDamage(bot_state_t *bs)
 {
 	int change;
-	float yaw, pitch;
-	vec3_t angles, dir, target;
-	trace_t trace;
 
 	// Record decreases in health total as damage for statistical purposes
 	// NOTE: The -1 health and armor decays for values above 100 are ignored

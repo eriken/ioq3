@@ -186,8 +186,6 @@ dodge_info_t *BotCreateDodge(bot_state_t *bs, vec3_t *axis, qboolean moving,
 	int i;
 	float missile_time, dodge_time;
 	vec3_t dodge_loc, dodge_vel;
-	vec3_t missile_loc, missile_dir;
-	missile_dodge_t *md;
 	dodge_info_t *di;
 	trace_t trace;
 
@@ -264,7 +262,6 @@ BotUseDodge
 */
 qboolean BotUseDodge(bot_state_t *bs, dodge_info_t *di)
 {
-	vec3_t dir;
 
 	// Try to walk in that direction
 	if (!trap_BotMoveInDirection(bs->ms, di->dir, 400, MOVE_WALK))

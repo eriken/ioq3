@@ -784,7 +784,7 @@ motion state.
 void EntityMotionPredict(gentity_t *ent, motion_state_t *motion, float time)
 {
 	float granularity, min_granularity, estimated;
-	vec3_t view, ground_axies[3], air_axies[3];
+	vec3_t ground_axies[3], air_axies[3];
 	usercmd_t cmd;
 
 	// Apply simple trajectory prediction for non-clients

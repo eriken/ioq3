@@ -193,7 +193,6 @@ int BotGoalAirChoice(bot_state_t *bs, bot_goal_t *goal)
 {
 	vec3_t end, mins = {-15, -15, -2}, maxs = {15, 15, 2};
 	trace_t trace;
-	bot_goal_t *subgoal;
 
 	// Don't look for air if the bot has had air in the past few seconds
 	if (bs->command_time < bs->last_air_time + 6.0)
@@ -538,7 +537,6 @@ BotGoalAttackOrder
 */
 int BotGoalAttackOrder(bot_state_t *bs, bot_goal_t *goal)
 {
-	gentity_t *ent;
 
 	// Make sure the enemy exists
 	if (!bs->order_enemy)
@@ -662,7 +660,6 @@ BotAccompanyPlayer
 */
 qboolean BotAccompanyPlayer(bot_state_t *bs, bot_goal_t *goal)
 {
-	gentity_t *ent;
 
 	// Verify that the teammate is still a valid choice
 	if (!BotSameTeam(bs, bs->accompany_teammate))
@@ -1077,7 +1074,6 @@ BotGoalItemOrder
 */
 int BotGoalItemOrder(bot_state_t *bs, bot_goal_t *goal)
 {
-	vec3_t dir;
 	gentity_t *item;
 
 	// Stop after some time or if the goal is now invalid
@@ -1271,7 +1267,6 @@ BotGetFlag
 */
 qboolean BotGetFlag(bot_state_t *bs, bot_goal_t *goal)
 {
-	bot_goal_t *flag;
 
 	// The bot can only get the flag if a flag entity is on the map
 	if ( bs->our_target_flag_status != FS_AT_HOME &&
@@ -1802,8 +1797,7 @@ BotMainGoal
 */
 void BotMainGoal(bot_state_t *bs)
 {
-	int i, result, type;
-	qboolean recompute;
+	int i, type;
 
 	// There's currently no known entity to face
 	// NOTE: This is currently used for the lead teammate goal but

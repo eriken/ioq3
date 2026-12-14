@@ -381,7 +381,7 @@ overhang.
 */
 qboolean BotAttackPredict(bot_state_t *bs, int weapon, float lag)
 {
-	float weapon_speed, lead_time;
+	float lead_time;
 	vec3_t old_origin, shift;
 	trace_t trace;
 
@@ -530,7 +530,7 @@ unchanged and the function returns false.
 qboolean BotAttackFloor(bot_state_t *bs, int weapon)
 {
 	float radius;
-	vec3_t end, ground, dir, shot_loc;
+	vec3_t end, ground, shot_loc;
 	trace_t trace;
 
 	// Only try this if the bot could possibly see the floor below the entity
@@ -610,7 +610,6 @@ qboolean BotAttackNotVisible(bot_state_t *bs, int weapon)
 {
 	int area;
 	bot_goal_t goal;
-	trace_t trace;
 
 	// Determine the enemy's current area
 	area = LevelAreaEntity(bs->attack.ent);
@@ -792,7 +791,7 @@ qboolean BotAttackCheckDirectHit(bot_state_t *bs, vec3_t muzzle, vec3_t forward,
 								 vec3_t absmin, vec3_t absmax)
 {
 	int result;
-	vec3_t dir, contact, end;
+	vec3_t contact, end;
 	trace_t trace;
 
 	// Fail if the shot wouldn't hit the target's bounding box
@@ -955,7 +954,6 @@ qboolean BotAttackCheckHit(bot_state_t *bs, vec3_t view, vec3_t absmin, vec3_t a
 {
 	float range;
 	vec3_t forward, muzzle;
-	weapon_stats_t *ws;
 
 	// Extract the forward direction for this view
 	AngleVectors(view, forward, NULL, NULL);

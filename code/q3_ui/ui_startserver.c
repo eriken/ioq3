@@ -1133,7 +1133,7 @@ static void ServerOptions_SetPlayerItems( void ) {
 ServerOptions_SaveSkill
 =================
 */
-static void ServerOptions_SaveSkill() {
+static void ServerOptions_SaveSkill( void ) {
 	int skill;
 	
 	skill = s_serveroptions.botSkill.curvalue + 1;
@@ -1344,6 +1344,7 @@ static int ServerOptions_TeamArenaPlayers( const char *mapname ) {
 			return 0;
 		}
 	}
+	return 0;
 }
 
 

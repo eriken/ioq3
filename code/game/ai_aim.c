@@ -75,9 +75,8 @@ qboolean BotSetAimType(bot_state_t *bs, int type, gentity_t *ent, vec3_t loc)
 	// Print aim change information if requested
 	if (bs->debug_flags & BOT_DEBUG_INFO_AIM)
 	{
-		char *target, *subtarget;
+		char *target;
 
-		subtarget = NULL;
 		switch (type)
 		{
 			case AIM_ACTIVATOR:		target = "shot activated button"; 	break;
@@ -259,7 +258,7 @@ void BotSetAimLoc(bot_state_t *bs, int aim_type, gentity_t *aim_ent,
 				  vec3_t aim_loc, vec3_t aim_speed, vec3_t ref_loc)
 {
 	int i, changes;
-	float dist, inv_time;
+	float dist;
 	vec3_t dir, aim_angles, aim_angle_speeds, ref_angles;
 	vec3_t next_loc, next_angles;
 
@@ -401,7 +400,6 @@ BotAimActivator
 */
 qboolean BotAimActivator(bot_state_t *bs, bot_path_t *path)
 {
-	gentity_t *ent;
 
 	// Only aim if the bot has an obstacle activator subgoal that must be shot
 	if (!path->subgoal || !path->shoot)
@@ -474,7 +472,7 @@ qboolean BotAimMine(bot_state_t *bs, bot_moveresult_t *moveresult)
 {
 	int i;
 	float dist, bestdist;
-	gentity_t *mine, *bestmine;
+	gentity_t *bestmine;
 
 	// If movement was blocked by a mine, spend at most 5 seconds deactivating it
 	if (moveresult->flags & MOVERESULT_BLOCKEDBYAVOIDSPOT)
@@ -614,7 +612,6 @@ BotAimFaceEntity
 */
 qboolean BotAimFaceEntity(bot_state_t *bs)
 {
-	float time;
 	vec3_t center;
 
 	// Only aim at an entity if the bot requested to do so
@@ -737,8 +734,8 @@ target it considered using, or -1 if no targets were found.
 */
 float BotSelectSearch(bot_state_t *bs, vec3_t target)
 {
-	int i, j, num_targets, choice;
-	float step, angle, point_dist;
+	int i, num_targets, choice;
+	float step, angle;
 	vec3_t point, floor;
 	entry_float_vec3_t targets[SEARCH_POINTS];
 	trace_t trace;
@@ -896,7 +893,6 @@ BotAimSelect
 */
 void BotAimSelect(bot_state_t *bs, bot_moveresult_t *moveresult)
 {
-	int i;
 
 	// Assume perfect aim skill and accuracy
 	bs->aim_skill    = 1.0;

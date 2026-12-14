@@ -133,7 +133,6 @@ bot_accuracy_t *AccuracyZoneAverage(bot_state_t *bs, int weapon, combat_zone_t *
 									bot_accuracy_t *result)
 {
 	int i;
-	float time;
 	zone_center_t *center;
 	bot_accuracy_t scaled;
 
@@ -226,7 +225,7 @@ description, interpolated from nearby combat zone centers.
 */
 void CombatZoneCreate(combat_zone_t *zone, float dist, float pitch)
 {
-	int i, j, centers;
+	int centers;
 	int dist_id_start, dist_id_end, pitch_id_start, pitch_id_end;
 	float dist_weight, pitch_weight;
 
@@ -482,9 +481,7 @@ information has been collected.
 */
 void BotAccuracyRead(bot_state_t *bs, bot_accuracy_t *acc, int weapon, combat_zone_t *zone)
 {
-	int i;
 	float time;
-	zone_center_t *center;
 	bot_accuracy_t default_acc;
 
 	// Average over the specified zones if zone data was supplied ...
@@ -798,7 +795,6 @@ attributable to missile fire
 int BotAccuracyUpdateMissile(bot_state_t *bs)
 {
 	int i, exploded, event, hits;
-	float damage;
 	bot_missile_shot_t *shot;
 	gentity_t *bolt, *target;
 	bot_accuracy_t acc;
@@ -932,7 +928,6 @@ void BotAccuracyUpdateWeapon(bot_state_t *bs, history_t *fire_time, int hits)
 	float reload_rate;
 	bot_accuracy_t acc;
 	weapon_stats_t *ws;
-	qboolean melee;
 
 	// Do nothing if no actual opportunity to attack occurred
 	if (fire_time->potential <= 0.0)
@@ -1168,7 +1163,7 @@ Resets default data for accuracy statistics
 void AccuracySetup(void)
 {
 	int weapon, dist_id, pitch_id;
-	float fires, shots, direct_hits, splash_hits;
+	float shots, direct_hits, splash_hits;
 	float zone_direct_hits, zone_splash_hits, zone_splash_damage;
 	float direct_accuracy, splash_accuracy, splash_damage;
 	float base_attack_rate, pitch_attack_rate, attack_rate;

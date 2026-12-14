@@ -255,6 +255,7 @@ interesting was detected.
 void BotItemDebugPrint(bot_state_t *bs, bot_item_debug_t *data)
 {
 	int i, switches;
+	static item_cluster_t no_cluster;
 	item_cluster_t *last_cluster, *cluster;
 	item_frame_t *frame;
 
@@ -269,7 +270,7 @@ void BotItemDebugPrint(bot_state_t *bs, bot_item_debug_t *data)
 	// pointer initialization guarantees last_cluster will differ from any
 	// cluster pointer, even the null option (no item pickup).
 	switches = 0;
-	last_cluster = (void *) -1;
+	last_cluster = &no_cluster;
 	for (i = 0; i < data->num_frames; i++)
 	{
 		// Look up a pointer to the cluster selected this frame
@@ -373,7 +374,7 @@ could be setup and false if not.
 */
 qboolean BotItemSetup(bot_state_t *bs)
 {
-	int i, max_timed;
+	int max_timed;
 
 	// Always fail if the level's items haven't been setup
 	if (!CanProcessItems())
@@ -750,7 +751,6 @@ qboolean BotItemClusterOptionSetup(bot_state_t *bs, cluster_option_t *option,
 	float *cluster_loc;
 	item_link_t *item;
 	gentity_t *ent;
-	bot_goal_t cluster_goal;
 	qboolean visible;
 
 	// Test which items in the cluster the bot can immediately pick up
@@ -1126,7 +1126,6 @@ void BotItemClusterSetConsider(bot_state_t *bs, bot_item_info_t *info)
 	int i, nearest, num_best_options;
 	int best_options[MAX_PICKUPS];
 	float time, initial_score, pickup_time, item_respawn_time;
-	float dir_change;
 	float score_rate, best_score_rate;
 	resource_state_t rs[MAX_PICKUPS+1], *this_rs, *last_rs, end_rs;
 	item_cluster_t *pickup_chain[MAX_PICKUPS];

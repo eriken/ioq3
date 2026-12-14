@@ -272,9 +272,9 @@ qhandle_t R_RegisterMD3(const char* name, model_t* mod)
 	}
 
 	if(numLoaded)
-	    return mod->index;
-    else
-        ri.Printf(PRINT_DEVELOPER, "R_RegisterMD3: couldn't load %s\n", name);
+		return mod->index;
+	else
+		ri.Printf(PRINT_DEVELOPER, "R_RegisterMD3: couldn't load %s\n", name);
 
 
 /*

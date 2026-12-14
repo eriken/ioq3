@@ -691,7 +691,7 @@ but start with more ammo in free-for-all.  That, of course, is
 a game design fix, which is beyond the scope of this AI.
 =========================
 */
-void LevelWeaponUpdateGametype()
+void LevelWeaponUpdateGametype(void)
 {
 	if (gametype == GT_TEAM) {
 		weapon_stats[WP_MACHINEGUN].damage = MACHINEGUN_TEAM_DAMAGE;
@@ -849,7 +849,7 @@ Damage or Doubler.
 */
 float BotDamageRate(bot_state_t *bs, unsigned int weapon_list, combat_zone_t *zone, qboolean splash)
 {
-	int i, weapon;
+	int weapon;
 	float damage, rate, best_rate;
 	bot_accuracy_t acc;
 

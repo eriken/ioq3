@@ -443,7 +443,7 @@ int BotMoveEnemyDir(bot_state_t *bs, gentity_t *ent, vec3_t backward)
 	int i;
 	unsigned int enemy_weapons;
 	qboolean bot_splash, enemy_splash;
-	float range, dist, pitch, ratio;
+	float dist, pitch, ratio;
 	float best_dist, best_ratio;
 	vec3_t dir, angles, forward, right, left, forward_right, forward_left;
 	vec3_t up = { 0, 0, 1 };
@@ -877,8 +877,6 @@ BotRouteCanDodge
 */
 int BotRouteCanDodge(bot_state_t *bs, aas_predictroute_t *route)
 {
-	float range;
-	gentity_t *ent;
 
 #ifdef DEBUG_AI
 	// Never dodge if dodging has been turned off
@@ -1015,7 +1013,6 @@ void BotMoveModifierUpdate(bot_state_t *bs)
 {
 	int allowed;
 	aas_predictroute_t route;
-	qboolean swimming;
 
 #ifdef DEBUG_AI
 	// Never modify movement when the bot has stopped moving

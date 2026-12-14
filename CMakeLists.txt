@@ -6,6 +6,13 @@ if(POLICY CMP0177)
     cmake_policy(SET CMP0177 NEW)
 endif()
 
+if(POLICY CMP0225)
+    # Policy CMP0225: ExternalProject sets CMAKE_INSTALL_PREFIX to its
+    # install dir. Introduced in CMake 4.1; our external projects install
+    # nothing, so this only silences the warning
+    cmake_policy(SET CMP0225 NEW)
+endif()
+
 list(APPEND CMAKE_MODULE_PATH ${CMAKE_SOURCE_DIR}/cmake)
 include(identity)
 

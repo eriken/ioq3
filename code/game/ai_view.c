@@ -392,7 +392,7 @@ for more information.
 void BotViewCorrectActual(bot_state_t *bs)
 {
 	int i, corrections;
-	float delay, max_error, elapsed;
+	float delay, elapsed;
 
 	// Determine how long to wait between corrections
 	delay = bs->react_time * bot_view_actual_correct_factor.value;

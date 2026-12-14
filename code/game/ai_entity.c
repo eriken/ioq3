@@ -920,7 +920,7 @@ EntityHealth
 */
 int EntityHealth(gentity_t *ent)
 {
-	int health, max_armor, armor;
+	int health;
 
 	// Player and non-player health totals are stored differently
 	if (ent->client)
@@ -987,7 +987,6 @@ NOTE: See LevelTravelTime() for more information
 float EntityTravelTime(gentity_t *ent, int end_area, vec3_t end_loc, int tfl)
 {
 	int start_area;
-	float time;
 	float *start_loc;
 
 	// Determine where this entity is located

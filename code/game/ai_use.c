@@ -27,7 +27,6 @@ BotUseKamikaze
 
 void BotUseKamikaze(bot_state_t *bs)
 {
-	trace_t trace;
 
 	// Obviously this only applies to bots with the kamikaze
 	if (bs->ps->stats[STAT_HOLDABLE_ITEM] != MODELINDEX_KAMIKAZE)
@@ -80,8 +79,6 @@ BotUseInvulnerability
 */
 void BotUseInvulnerability(bot_state_t *bs)
 {
-	vec3_t target;
-	trace_t trace;
 
 	// Never use the invulnerability in some situations
 	if (bs->ps->stats[STAT_HOLDABLE_ITEM] != MODELINDEX_INVULNERABILITY)

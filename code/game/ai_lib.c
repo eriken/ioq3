@@ -269,7 +269,7 @@ int first_set_bit(unsigned int bitmap)
 	// This bitmask covers "size" bits of the bitmap.
 	//
 	// NOTE: You can think of this as 0x00000000 - 1 = 0xFFFFFFFF
-	mask = -1;
+	mask = ~0U;
 
 	// Repeatedly search the the lower half of the bitmap for a
 	// set bit.  If none is found, search the upper half.  Terminate
@@ -489,7 +489,7 @@ void mm_reset(mem_manager_t *mm)
 		// far more likely to execute, so it's a worthwhile speed optimization
 		// as well.
 		else
-			page->available = -1;
+			page->available = ~0U;
 
 		// Make the last link point to this page and schedule this
 		// page's link to be updated next if any entries are available
@@ -1350,20 +1350,20 @@ in the list or a NULL pointer was returned).
 */
 void *bsearch_ins(const void *key, void *list,
 				  int *list_size, size_t max_list_size, size_t entry_size,
-				  cmp_t *compare, int *insert)
+				  cmp_t *compare, qboolean *insert)
 {
 	size_t list_bytes, match_offset;
 	void *match;
 
 	// If the key is in the list already, return its address
 	if (bsearch_addr(key, list, *list_size, entry_size, compare, &match)) {
-		*insert = 0;
+		*insert = qfalse;
 		return match;
 	}
 
 	// Return NULL if the list can't grow any more
 	if (max_list_size <= (size_t) *list_size) {
-		*insert = 0;
+		*insert = qfalse;
 		return NULL;
 	}
 
@@ -1374,7 +1374,7 @@ void *bsearch_ins(const void *key, void *list,
 	// If not inserting at the end, shift the list contents after the match point by one entry
 	// NOTE: When adding to the end of the array, match_offset == list_bytes, so 0 bytes are moved
 	memmove( (char *)match + entry_size, match, list_bytes - match_offset );
-	*insert = 1;
+	*insert = qtrue;
 	return match;
 }
 
@@ -1447,7 +1447,7 @@ Returns NULL if no entries were found in the list.
 */
 void *tvl_highest_value(tvl_t *tvl, void *prefer)
 {
-	int i, offset;
+	int i;
 	void *entry, *best_entry;
 	float highest_value;
 
@@ -2310,7 +2310,6 @@ of indicies per subset) and range (number of different index values).
 */
 void isi_start(index_subset_iter_t *isi)
 {
-	int i;
 
 	// Null iterators don't iterate
 	if (!isi)
@@ -2429,7 +2428,7 @@ Returns the inputted string buffer.
 */
 char *isi_string(index_subset_iter_t *isi, char *string, int max_length)
 {
-	int i, length;
+	int i;
 	char index[32];
 
 	// Load the opening bracket

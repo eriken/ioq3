@@ -192,7 +192,6 @@ void LevelAddObstacleActivator(ai_obstacle_t *obstacle, activatable_target_t *ac
 {
 	int i;
 	activatable_target_t *target_entry;
-	ai_activator_t *activator;
 
 	// Check if any activators for this target exist
 	target_entry = bsearch(target, activator_targets, num_activator_targets,
@@ -302,7 +301,6 @@ ActivatorGoalButton
 qboolean ActivatorGoalButton(ai_activator_t *activator)
 {
 	int i, area;
-	float width;
 	vec3_t center, mins, maxs;
 	vec3_t surface, outside, player_mins, player_maxs;
 	gentity_t *button;
@@ -551,7 +549,8 @@ a guaranteed feature of the engine.
 */
 void LevelPathSetup(void)
 {
-	int i, insert, num_activator_targets;
+	int i, num_activator_targets;
+	qboolean insert;
 	activatable_target_t activator_target[MAX_ACTIVATOR_TARGETS], *target;
 	ai_obstacle_t *obstacle;
 	gentity_t *ent;
@@ -1014,8 +1013,6 @@ NOTE: "objective" and "destination" may point to the same goal object.
 qboolean BotPathPlan(bot_state_t *bs, bot_path_t *path, bot_goal_t *objective, bot_goal_t *destination)
 {
 	int i, time;
-	qboolean shoot;
-	bot_goal_t *subgoal;
 	path_obstacle_list_t obstacles;
 
 	// By default the path is okay if paths can't be planned

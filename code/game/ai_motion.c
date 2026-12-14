@@ -398,7 +398,6 @@ motion state at the current point in time.
 void EntityMotionStateTime(gentity_t *ent, motion_state_t *motion, float time)
 {
 	int index, end_index;
-	float time_shift, weight;
 	motion_state_t *older, *newer;
 	motion_history_t *history;
 

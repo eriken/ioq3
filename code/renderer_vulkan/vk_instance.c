@@ -847,7 +847,7 @@ void vk_getProcAddress(void)
 
     // The window surface needs to be created right after the instance creation,
     // because it can actually influence the presentation mode selection.
-	vk_createSurfaceImpl(); 
+    vk_createSurfaceImpl();
    
     // select physical device
     vk_selectPhysicalDevice();

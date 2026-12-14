@@ -259,11 +259,11 @@ float MoveCmdToDesiredDir(usercmd_t *cmd, vec3_t *axies, physics_t *physics,
 	// Compute the speed conversion factor from the movement commands to the actual speed
 	//
 	// NOTE: This code is based on PM_CmdScale() from bg_pmove.c.
-	max_cmd_speed = fabs(cmd->forwardmove);
-	if (max_cmd_speed < fabs(cmd->rightmove))
-		max_cmd_speed = fabs(cmd->rightmove);
-	if (max_cmd_speed < fabs(cmd->upmove))
-		max_cmd_speed = fabs(cmd->upmove);
+	max_cmd_speed = abs(cmd->forwardmove);
+	if (max_cmd_speed < abs(cmd->rightmove))
+		max_cmd_speed = abs(cmd->rightmove);
+	if (max_cmd_speed < abs(cmd->upmove))
+		max_cmd_speed = abs(cmd->upmove);
 
 	if (max_cmd_speed > 0)
 		scale = (max_speed * max_cmd_speed) /

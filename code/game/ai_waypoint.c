@@ -115,7 +115,7 @@ BotMatch_PatrolWaypoints
 qboolean BotMatch_PatrolWaypoints(bot_state_t *bs, bot_match_t *match, gentity_t *sender)
 {
 	char keyarea[MAX_MESSAGE_SIZE];
-	int flags;
+	int patrol_flags;
 	bot_waypoint_t *new_wp, *last_wp, *new_patrol;
 	bot_match_t keyareamatch;
 	bot_goal_t goal;
@@ -123,7 +123,7 @@ qboolean BotMatch_PatrolWaypoints(bot_state_t *bs, bot_match_t *match, gentity_t
 
 	// Initialize new patrol to a zero length path
 	last_wp = new_patrol = NULL;
-	flags = 0;
+	patrol_flags = 0;
 	success = qfalse;
 
 	// Match successive waypoints in the patrol path
@@ -164,19 +164,19 @@ qboolean BotMatch_PatrolWaypoints(bot_state_t *bs, bot_match_t *match, gentity_t
 		// Check for waypoint message completion
 		if (keyareamatch.subtype & ST_REVERSE) {
 			success = qtrue;
-			flags = PATROL_REVERSE;
+			patrol_flags = PATROL_REVERSE;
 			break;
 		}
 
 		if (keyareamatch.subtype & ST_BACK) {
 			success = qtrue;
-			flags = PATROL_LOOP;
+			patrol_flags = PATROL_LOOP;
 			break;
 		}
 
 		if ( !(keyareamatch.subtype & ST_MORE) ) {
 			success = qtrue;
-			flags = PATROL_LOOP;
+			patrol_flags = PATROL_LOOP;
 			break;
 		}
 
@@ -199,7 +199,7 @@ qboolean BotMatch_PatrolWaypoints(bot_state_t *bs, bot_match_t *match, gentity_t
 	BotFreeWaypoints(bs->patrol);
 	bs->patrol = new_patrol;
 	bs->next_patrol = bs->patrol;
-	bs->patrol_flags = flags;
+	bs->patrol_flags = patrol_flags;
 
 	return qtrue;
 }
@@ -212,7 +212,6 @@ BotMatch_CheckPoint
 void BotMatch_CheckPoint(bot_state_t *bs, bot_match_t *match, gentity_t *sender)
 {
 	int area;
-	char netname[MAX_MESSAGE_SIZE];
 	char buf[MAX_MESSAGE_SIZE];
 	vec3_t position;
 	bot_waypoint_t *cp;

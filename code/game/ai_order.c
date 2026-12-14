@@ -294,7 +294,6 @@ BotUseOrderAccompany
 */
 void BotUseOrderAccompany(bot_state_t *bs, gentity_t *requester, gentity_t *teammate, float time)
 {
-	gentity_t *ent;
 
 	// Don't accompany yourself
 	if (bs->ent == teammate)
@@ -778,7 +777,6 @@ void BotMatch_WhereAreYou(bot_state_t *bs, bot_match_t *match, gentity_t *sender
 {
 	float red_time, blue_time;
 	const char *region_name, *color;
-	char netname[MAX_MESSAGE_SIZE];
 
 	// Look up the name of the bot's region, if any
 	region_name = LevelNearestRegionName(bs->now.origin);
@@ -825,8 +823,6 @@ BotMatch_Suicide
 */
 void BotMatch_Suicide(bot_state_t *bs, bot_match_t *match, gentity_t *sender)
 {
-	char netname[MAX_MESSAGE_SIZE];
-	int client;
 
 	trap_EA_Command(bs->client, "kill");
 
@@ -962,8 +958,6 @@ BotVoiceChat_Camp
 */
 void BotVoiceChat_Camp(bot_state_t *bs, gentity_t *sender)
 {
-	int areanum;
-	gentity_t *ent;
 	bot_goal_t goal;
 
 	// Assume the bot should camp at the requester's location
@@ -1098,7 +1092,7 @@ voiceCommand_t voiceCommands[] =
 
 qboolean BotVoiceChatCommand(bot_state_t *bs, int mode, char *voiceChat)
 {
-	int i, voiceOnly, clientNum, color;
+	int i, clientNum;
 	char *ptr, buf[MAX_MESSAGE_SIZE], *cmd;
 	gentity_t *ent;
 
@@ -1113,14 +1107,12 @@ qboolean BotVoiceChatCommand(bot_state_t *bs, int mode, char *voiceChat)
 	Q_strncpyz(buf, voiceChat, sizeof(buf));
 	cmd = buf;
 	for (ptr = cmd; *cmd && *cmd > ' '; cmd++);
-	while (*cmd && *cmd <= ' ') *cmd++ = '\0';
-	voiceOnly = atoi(ptr);
+	while (*cmd && *cmd <= ' ') *cmd++ = '\0';		// skip voiceOnly
 	for (ptr = cmd; *cmd && *cmd > ' '; cmd++);
 	while (*cmd && *cmd <= ' ') *cmd++ = '\0';
 	clientNum = atoi(ptr);
 	for (ptr = cmd; *cmd && *cmd > ' '; cmd++);
-	while (*cmd && *cmd <= ' ') *cmd++ = '\0';
-	color = atoi(ptr);
+	while (*cmd && *cmd <= ' ') *cmd++ = '\0';		// ignore color
 
 	if (clientNum < 0 || clientNum >= MAX_CLIENTS)
 		return qfalse;

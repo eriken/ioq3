@@ -1205,7 +1205,6 @@ NOTE: This code is based on Pickup_PersistantPowerup() from g_item.c
 */
 int ResourceAddPersistantPowerup(resource_state_t *rs, gentity_t *ent)
 {
-	int persistant;
 
 	// Don't pickup powerups if the player already has one
 	if (rs->persistant)
@@ -1709,7 +1708,7 @@ float ResourceModifyDamage(resource_state_t *rs, damage_modify_state_t *dm,
 						   float time, float player_rate)
 {
 	int weapon;
-	float attack_rate, damage, damage_rate, consume_rate, regen_consume_rate;
+	float attack_rate, damage, damage_rate, consume_rate;
 
 #ifdef TEAMARENA
 	// NOTE: These tables are derived from ClientTimerActions() in g_active.c
@@ -1951,11 +1950,11 @@ ItemValuesCompute
 */
 void ItemValuesCompute(item_link_t *items, int num_items)
 {
-	int i, j, opponents, item_index, respawn;
+	int i, j, opponents, respawn;
 	int weapon_frequency[WP_NUM_WEAPONS], num_weapons;
 	int ammo_frequency[WP_NUM_WEAPONS], num_ammo;
 	float score_change, score[NUM_DEFAULT_PLAYERS];
-	float survive_chance, total_point_rate, total_respawn_rate, average_value;
+	float survive_chance;
 	float weight, boxes, pickup, hasWeapon;
 	gitem_t *item;
 	weapon_stats_t *ws;
@@ -1990,6 +1989,9 @@ void ItemValuesCompute(item_link_t *items, int num_items)
 			case IT_AMMO:
 				ammo_frequency[item->giTag]++;
 				num_ammo++;
+				break;
+
+			default:
 				break;
 		}
 	}

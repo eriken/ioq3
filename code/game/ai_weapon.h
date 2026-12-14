@@ -20,7 +20,7 @@ int WeaponPerceivedMaxRange(int weapon);
 qboolean WeaponInRange(int weapon, float dist);
 qboolean WeaponCareless(int weapon);
 void LevelWeaponSetup(void);
-void LevelWeaponUpdateGametype();
+void LevelWeaponUpdateGametype(void);
 qboolean BotWeaponChanging(bot_state_t *bs);
 qboolean BotWeaponReady(bot_state_t *bs);
 qboolean BotHasWeapon(bot_state_t *bs, int weapon, int ammo);

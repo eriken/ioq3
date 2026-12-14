@@ -43,10 +43,7 @@ set(GAME_SOURCES
     ${SOURCE_DIR}/game/ai_aware.c
     ${SOURCE_DIR}/game/ai_chat.c
     ${SOURCE_DIR}/game/ai_client.c
-    ${SOURCE_DIR}/game/ai_cmd.c
     ${SOURCE_DIR}/game/ai_command.c
-    ${SOURCE_DIR}/game/ai_dmnet.c
-    ${SOURCE_DIR}/game/ai_dmq3.c
     ${SOURCE_DIR}/game/ai_dodge.c
     ${SOURCE_DIR}/game/ai_entity.c
     ${SOURCE_DIR}/game/ai_goal.c
@@ -69,7 +66,6 @@ set(GAME_SOURCES
     ${SOURCE_DIR}/game/ai_team.c
     ${SOURCE_DIR}/game/ai_use.c
     ${SOURCE_DIR}/game/ai_vars.c
-    ${SOURCE_DIR}/game/ai_vcmd.c
     ${SOURCE_DIR}/game/ai_view.c
     ${SOURCE_DIR}/game/ai_visible.c
     ${SOURCE_DIR}/game/ai_waypoint.c

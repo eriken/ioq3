@@ -222,7 +222,7 @@ void *bsearch(const void *match, const void *list, size_t list_size, size_t entr
 #endif
 // NOTE: list_size is an int, as every caller keeps it; a size_t would write
 // past it on 64-bit builds
-void *bsearch_ins(const void *key, void *list, int *list_size, size_t max_list_size, size_t entry_size, cmp_t *compare, int *insert);
+void *bsearch_ins(const void *key, void *list, int *list_size, size_t max_list_size, size_t entry_size, cmp_t *compare, qboolean *insert);
 
 // This code defines a generalized interface for a sorted list of
 // points-to-data (aka. entries) with the following constraints:

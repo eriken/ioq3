@@ -256,7 +256,7 @@ the maximum point.
 int BotEntityVisualScans(bot_state_t *bs, gentity_t *ent, vec3_t eye, vec3_t *scans)
 {
 	int i, zone, zone_mask, nearest_axis;
-	const int **zone_point, *zone_scan;
+	const int *zone_scan;
 	float axial_dist, min_axial_dist;
 	vec3_t bound[2], center, dir;
 

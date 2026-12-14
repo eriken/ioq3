@@ -213,7 +213,6 @@ BotIsObserver
 */
 qboolean BotIsObserver(bot_state_t *bs)
 {
-	char buf[MAX_INFO_STRING];
 
 	// Double checked for accuracy!
 	if (bs->ps->pm_type == PM_SPECTATOR)

@@ -356,7 +356,7 @@ NOTE: This function does not include the team's flag carrier
 */
 int BotSortTeammates(bot_state_t *bs, gentity_t **teammates, int maxteammates)
 {
-	int i, current_teammate, choice, preference, base, our_base, their_base;
+	int i, current_teammate, preference, base, our_base, their_base;
 	int num_teammates, num_defenders, num_roamers, num_attackers;
 	entry_float_gentity_t defenders[MAX_CLIENTS], roamers[MAX_CLIENTS], attackers[MAX_CLIENTS];
 	entry_float_gentity_t *entry;
@@ -853,7 +853,6 @@ Bot1FCTFOrders_TeamHasFlag
 */
 void Bot1FCTFOrders_TeamHasFlag(bot_state_t *bs, gentity_t **teammates, int num_teammates)
 {
-	qboolean favor_attacks;
 
 	// Leave a very small contingent to defend, using most teammates to escort
 	BotAttackDefendOrders(bs, teammates, num_teammates,
@@ -932,9 +931,6 @@ BotHarvesterOrders
 */
 void BotHarvesterOrders(bot_state_t *bs, gentity_t **teammates, int num_teammates)
 {
-	int i, attackers, defenders;
-	int task_counts[2];
-	float task_weights[2];
 
 	// Give new orders in 30 seconds
 	bs->give_orders_time = bs->command_time + 30.0;
@@ -1321,8 +1317,6 @@ BotMatch_TaskPreference
 */
 void BotMatch_TaskPreference(bot_state_t *bs, bot_match_t *match, gentity_t *sender)
 {
-	char teammate_name[MAX_MESSAGE_SIZE];
-	gentity_t *teammate;
 
 	// Only process this message if the bot is the team leader
 	if (bs->ent != bs->leader)

@@ -248,7 +248,7 @@ in g_main.c.  There's no more need for fuzzy logic interbreeding
 because the item pickup code was completely rewritten.
 =====================
 */
-void BotInterbreedEndMatch()
+void BotInterbreedEndMatch(void)
 {
 }
 
