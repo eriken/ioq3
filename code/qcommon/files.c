@@ -229,6 +229,7 @@ typedef struct {
 	int				hashSize;					// hash table size (power of 2)
 	fileInPack_t*	*hashTable;					// hash table
 	fileInPack_t*	buildBuffer;				// buffer with the filenames etc.
+	qboolean		teamArena;					// Team Arena pak loaded under baseq3
 } pack_t;
 
 typedef struct {
@@ -2243,6 +2244,7 @@ char **FS_ListFilteredFiles( const char *path, const char *extension,
 	pack_t			*pak;
 	fileInPack_t	*buildBuffer;
 	char			zpath[MAX_ZPATH];
+	int				teamArenaStart;
 
 	if ( !fs_searchpaths ) {
 		Com_Error( ERR_FATAL, "Filesystem call made without initialization" );
@@ -2264,10 +2266,17 @@ char **FS_ListFilteredFiles( const char *path, const char *extension,
 	nfiles = 0;
 	FS_ReturnPath(path, zpath, &pathDepth);
 
+	teamArenaStart = -1;
+
 	//
 	// search through the path, one element at a time, adding to list
 	//
 	for (search = fs_searchpaths ; search ; search = search->next) {
+		// Team Arena's paks are last in the path: names first seen from
+		// here on exist only in Team Arena
+		if ( teamArenaStart < 0 && search->pack && search->pack->teamArena ) {
+			teamArenaStart = nfiles;
+		}
 		// is the element a pak file?
 		if (search->pack) {
 
@@ -2346,6 +2355,19 @@ char **FS_ListFilteredFiles( const char *path, const char *extension,
 				Sys_FreeFileList( sysFiles );
 			}
 		}
+	}
+
+	// The renderer lets the shader from the last-listed file win when two
+	// files define the same name, so Team Arena-only .shader files go first:
+	// base game shaders keep winning (its console, for one). Other lists
+	// keep search-path order, so Team Arena maps come after base ones.
+	if ( teamArenaStart > 0 && teamArenaStart < nfiles && !Q_stricmp( extension, ".shader" ) ) {
+		char	*moved[MAX_FOUND_FILES];
+		int		numMoved = nfiles - teamArenaStart;
+
+		Com_Memcpy( moved, list + teamArenaStart, numMoved * sizeof( char * ) );
+		memmove( list + numMoved, list, teamArenaStart * sizeof( char * ) );
+		Com_Memcpy( list, moved, numMoved * sizeof( char * ) );
 	}
 
 	// return a copy of the list
@@ -2914,6 +2936,22 @@ static int QDECL paksort( const void *a, const void *b ) {
 	return FS_PathCmp( aa, bb );
 }
 
+// Set while Team Arena's paks are added under the base game: only its
+// pakN.pk3 files are loaded, and fs_gamedir and the loose folder are left alone.
+static qboolean fs_addingTeamArena;
+
+// pakN.pk3, Team Arena's own paks (not mods dropped into missionpack/)
+static qboolean FS_IsNumberedPak( const char *name ) {
+	const char *p;
+
+	if ( Q_stricmpn( name, "pak", 3 ) ) {
+		return qfalse;
+	}
+	for ( p = name + 3; *p >= '0' && *p <= '9'; p++ ) {
+	}
+	return p > name + 3 && !Q_stricmp( p, ".pk3" );
+}
+
 /*
 ================
 FS_AddGameDirectory
@@ -2946,7 +2984,9 @@ static void FS_AddGameDirectory( const char *path, const char *dir ) {
 		}
 	}
 
-	Q_strncpyz( fs_gamedir, dir, sizeof( fs_gamedir ) );
+	if ( !fs_addingTeamArena ) {
+		Q_strncpyz( fs_gamedir, dir, sizeof( fs_gamedir ) );
+	}
 
 	// find all pak files in this directory
 	Q_strncpyz(curpath, FS_BaseDir_BuildOSPath(path, dir), sizeof(curpath));
@@ -2958,7 +2998,7 @@ static void FS_AddGameDirectory( const char *path, const char *dir ) {
 		qsort( pakfiles, numfiles, sizeof(char*), paksort );
 	}
 
-	if ( fs_numServerPaks ) {
+	if ( fs_numServerPaks || fs_addingTeamArena ) {
 		numdirs = 0;
 		pakdirs = NULL;
 	} else {
@@ -2991,6 +3031,10 @@ static void FS_AddGameDirectory( const char *path, const char *dir ) {
 		}
 
 		if (pakwhich) {
+			if ( fs_addingTeamArena && !FS_IsNumberedPak( pakfiles[pakfilesi] ) ) {
+				pakfilesi++;
+				continue;
+			}
 			// The next .pk3 file is before the next .pk3dir
 			pakfile = FS_BuildOSPath(path, dir, pakfiles[pakfilesi]);
 			if ((pak = FS_LoadZipFile(pakfile, pakfiles[pakfilesi])) == 0) {
@@ -3002,6 +3046,7 @@ static void FS_AddGameDirectory( const char *path, const char *dir ) {
 			Q_strncpyz(pak->pakPathname, curpath, sizeof(pak->pakPathname));
 			// store the game name for downloading
 			Q_strncpyz(pak->pakGamename, dir, sizeof(pak->pakGamename));
+			pak->teamArena = fs_addingTeamArena;
 
 			fs_packFiles += pak->numfiles;
 
@@ -3042,6 +3087,10 @@ static void FS_AddGameDirectory( const char *path, const char *dir ) {
 	// done
 	Sys_FreeFileList( pakfiles );
 	Sys_FreeFileList( pakdirs );
+
+	if ( fs_addingTeamArena ) {
+		return;
+	}
 
 	//
 	// add the directory to the search path
@@ -3456,6 +3505,18 @@ static void FS_Startup( const char *gameName )
 	FS_CreatePath(fs_homeconfigpath->string);
 	FS_CreatePath(fs_homedatapath->string);
 	FS_CreatePath(fs_homestatepath->string);
+
+#ifndef STANDALONE
+	// One game: Team Arena's maps, models and sounds are loaded under the
+	// base game when it's installed. Added first, so baseq3's own files win
+	// wherever the two overlap. Not under mods, which expect a plain baseq3.
+	if ( !com_standalone->integer && !Q_stricmp( gameName, BASEGAME )
+		&& !fs_basegame->string[0] && !fs_gamedirvar->string[0] ) {
+		fs_addingTeamArena = qtrue;
+		FS_AddGameDirectories( BASETA );
+		fs_addingTeamArena = qfalse;
+	}
+#endif
 
 	FS_AddGameDirectories(gameName);
 
