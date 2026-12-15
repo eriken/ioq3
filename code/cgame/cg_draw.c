@@ -560,8 +560,16 @@ static void CG_DrawStatusBar( void ) {
 		return;
 	}
 
-	// draw the team background
-	CG_DrawTeamBackground( 0, 420, 640, 60, 0.33f, cg.snap->ps.persistant[PERS_TEAM] );
+	// draw the team background; in a Rocket Arena team arena, that team's
+	{
+		int	team = cg.snap->ps.persistant[PERS_TEAM];
+		int	red, blue, arenaTeam;
+
+		if ( CG_ArenaTeamScores( &red, &blue, &arenaTeam ) ) {
+			team = arenaTeam == 1 ? TEAM_RED : TEAM_BLUE;
+		}
+		CG_DrawTeamBackground( 0, 420, 640, 60, 0.33f, team );
+	}
 
 	cent = &cg_entities[cg.snap->ps.clientNum];
 	ps = &cg.snap->ps;

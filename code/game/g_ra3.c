@@ -1285,7 +1285,15 @@ static void RunArena( int a ) {
 		secs = ( ar->stateTime - level.time + 999 ) / 1000;
 		if ( secs != ar->lastCount ) {
 			ar->lastCount = secs;
-			ArenaPrint( a, va( "cp \"%i\n\"", secs ) );
+			for ( n = 0; n < level.maxclients; n++ ) {
+				if ( !ClientInArena( n, a ) ) {
+					continue;
+				}
+				// team arenas: say which team, under the number
+				trap_SendServerCommand( n, ar->teams && TeamSide( n ) >= 0
+					? va( "cp \"%i\n\nYou're on the %s team\n\"", secs, teamNames[TeamSide( n )] )
+					: va( "cp \"%i\n\"", secs ) );
+			}
 		}
 		break;
 
