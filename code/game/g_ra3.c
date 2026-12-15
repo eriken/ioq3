@@ -1122,6 +1122,7 @@ static void FinishRound( int a ) {
 	arena_t	*ar = &arenas[a];
 	int		dead[2 * RA3_MAX_TEAM];
 	int		numDead = 0, k = 0;
+	int		watching[2 * RA3_MAX_TEAM], numWatching = 0;
 	int		s, i, n;
 
 	ar->numChamps = 0;
@@ -1136,7 +1137,9 @@ static void FinishRound( int a ) {
 			} else {
 				level.clients[n].pers.arenaQueueTime = level.time + k++;
 			}
-			if ( g_entities[n].health <= 0 ) {
+			if ( level.clients[n].sess.sessionTeam == TEAM_SPECTATOR ) {
+				watching[numWatching++] = n;
+			} else if ( g_entities[n].health <= 0 ) {
 				dead[numDead++] = n;
 			}
 		}
@@ -1147,6 +1150,9 @@ static void FinishRound( int a ) {
 	for ( i = 0; i < numDead; i++ ) {
 		CopyToBodyQue( &g_entities[dead[i]] );
 		PutSpectator( &g_entities[dead[i]] );
+	}
+	for ( i = 0; i < numWatching; i++ ) {
+		ClientUserinfoChanged( watching[i] );
 	}
 	ar->state = AS_IDLE;
 }
@@ -1171,6 +1177,67 @@ static qboolean Arriving( int a ) {
 		}
 	}
 	return qfalse;
+}
+
+/*
+A human who dies in a team round watches a living teammate until the
+round is over; clicking cycles to the next one (see RA3_CanFollow). They
+stay on their side, so a win still keeps them on.
+*/
+static int TeammateToWatch( int a, int s, int after ) {
+	int i, k, n;
+
+	for ( i = 0; i < arenas[a].perSide && arenas[a].fighters[s][i] != after; i++ ) {
+	}
+	for ( k = 1; k <= arenas[a].perSide; k++ ) {
+		n = arenas[a].fighters[s][( i + k ) % arenas[a].perSide];
+		if ( !FighterOut( a, n ) ) {
+			return n;
+		}
+	}
+	return -1;
+}
+
+static void WatchTeammates( int a ) {
+	arena_t	*ar = &arenas[a];
+	int		s, i, n, w;
+
+	if ( ar->perSide < 2 ) {
+		return;
+	}
+	for ( s = 0; s < 2; s++ ) {
+		for ( i = 0; i < ar->perSide; i++ ) {
+			gentity_t	*ent;
+			gclient_t	*cl;
+
+			n = ar->fighters[s][i];
+			if ( n < 0 || !ClientInArena( n, a ) ) {
+				continue;
+			}
+			ent = &g_entities[n];
+			cl = ent->client;
+			if ( ent->r.svFlags & SVF_BOT ) {
+				continue;
+			}
+			if ( cl->sess.sessionTeam != TEAM_SPECTATOR ) {
+				// dead: watch the team once the death has been seen
+				if ( ent->health > 0 || level.time <= cl->respawnTime
+					|| ( w = TeammateToWatch( a, s, n ) ) < 0 ) {
+					continue;
+				}
+				CopyToBodyQue( ent );
+				PutSpectator( ent );
+			} else if ( cl->sess.spectatorState == SPECTATOR_FOLLOW
+				&& !FighterOut( a, cl->sess.spectatorClient )
+				&& FighterSide( a, cl->sess.spectatorClient ) == s ) {
+				continue;
+			} else if ( ( w = TeammateToWatch( a, s, cl->sess.spectatorClient ) ) < 0 ) {
+				continue;
+			}
+			cl->sess.spectatorState = SPECTATOR_FOLLOW;
+			cl->sess.spectatorClient = w;
+		}
+	}
 }
 
 static void RunArena( int a ) {
@@ -1225,6 +1292,8 @@ static void RunArena( int a ) {
 	case AS_FIGHT:
 		if ( SideOut( a, 0 ) || SideOut( a, 1 ) ) {
 			EndRound( a );
+		} else {
+			WatchTeammates( a );
 		}
 		break;
 
@@ -1429,5 +1498,19 @@ Spectators only follow players in their own arena.
 ================
 */
 qboolean RA3_CanFollow( gentity_t *ent, int clientNum ) {
-	return !RA3_Active() || level.clients[clientNum].pers.arena == ent->client->pers.arena;
+	int a, s;
+
+	if ( !RA3_Active() ) {
+		return qtrue;
+	}
+	a = ent->client->pers.arena;
+	if ( level.clients[clientNum].pers.arena != a ) {
+		return qfalse;
+	}
+	// someone out of this round's fight watches their living teammates
+	s = FighterSide( a, ent - g_entities );
+	if ( s >= 0 && ent->client->sess.sessionTeam == TEAM_SPECTATOR ) {
+		return FighterSide( a, clientNum ) == s && !FighterOut( a, clientNum );
+	}
+	return qtrue;
 }
