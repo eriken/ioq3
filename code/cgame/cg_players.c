@@ -659,6 +659,12 @@ static void CG_ResetClientEntities( int clientNum ) {
 			CG_ResetPlayerEntity( &cg_entities[i] );
 		}
 	}
+	// our own player is drawn from its own copy (seen only in mirrors and
+	// shadows), which kept the old model's frames: "no such frame ... for
+	// upper.md3" after our model changed
+	if ( cg.snap && cg.snap->ps.clientNum == clientNum ) {
+		CG_ResetPlayerEntity( &cg.predictedPlayerEntity );
+	}
 }
 
 /*
