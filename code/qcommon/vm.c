@@ -66,13 +66,31 @@ void VM_Debug( int level ) {
 
 /*
 ==============
+VM_Mode
+
+How to load a module, from its vm_* cvar. There is no bytecode compiler
+for arm64, so 2 (compile), the old default still saved in many configs,
+means native: the QVM would only run in the slower interpreter.
+==============
+*/
+vmInterpret_t VM_Mode( const char *cvarName ) {
+	int mode = Cvar_VariableIntegerValue( cvarName );
+
+	if ( mode == VMI_BYTECODE )
+		return VMI_BYTECODE;
+	return VMI_NATIVE;
+}
+
+/*
+==============
 VM_Init
 ==============
 */
 void VM_Init( void ) {
-	Cvar_Get( "vm_cgame", "2", CVAR_ARCHIVE );	// !@# SHIP WITH SET TO 2
-	Cvar_Get( "vm_game", "2", CVAR_ARCHIVE );	// !@# SHIP WITH SET TO 2
-	Cvar_Get( "vm_ui", "2", CVAR_ARCHIVE );		// !@# SHIP WITH SET TO 2
+	// 0 loads the native arm64 library, 1 the QVM bytecode
+	Cvar_Get( "vm_cgame", "0", CVAR_ARCHIVE );
+	Cvar_Get( "vm_game", "0", CVAR_ARCHIVE );
+	Cvar_Get( "vm_ui", "0", CVAR_ARCHIVE );
 
 	Cmd_AddCommand ("vmprofile", VM_VmProfile_f );
 	Cmd_AddCommand ("vminfo", VM_VmInfo_f );
@@ -650,10 +668,6 @@ vm_t *VM_Create( const char *module, intptr_t (*systemCalls)(intptr_t *),
 	vm->compiled = qfalse;
 
 	// there is no bytecode compiler for arm64; QVMs always run interpreted
-	if(interpret >= VMI_COMPILED) {
-		Com_Printf("Architecture doesn't have a bytecode compiler, using interpreter\n");
-		interpret = VMI_BYTECODE;
-	}
 	VM_PrepareInterpreter( vm, header );
 
 	// free the original file
