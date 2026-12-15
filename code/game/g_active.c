@@ -1073,10 +1073,25 @@ void SpectatorClientEndFrame( gentity_t *ent ) {
 		if ( clientNum >= 0 ) {
 			cl = &level.clients[ clientNum ];
 			if ( cl->pers.connected == CON_CONNECTED && cl->sess.sessionTeam != TEAM_SPECTATOR ) {
+				// the spectator's own record: following copies the whole
+				// player state, and without this a spectator who plays
+				// again (Rocket Arena's next round) takes over the score
+				// of whoever they watched, and the scoreboard shows it
+				static const int own[] = { PERS_SCORE, PERS_RANK, PERS_KILLED,
+					PERS_IMPRESSIVE_COUNT, PERS_EXCELLENT_COUNT, PERS_DEFEND_COUNT,
+					PERS_ASSIST_COUNT, PERS_GAUNTLET_FRAG_COUNT, PERS_CAPTURES };
+				int		saved[ARRAY_LEN( own )], i;
+
+				for ( i = 0; i < ARRAY_LEN( own ); i++ ) {
+					saved[i] = ent->client->ps.persistant[own[i]];
+				}
 				flags = (cl->ps.eFlags & ~(EF_VOTED | EF_TEAMVOTED)) | (ent->client->ps.eFlags & (EF_VOTED | EF_TEAMVOTED));
 				ent->client->ps = cl->ps;
 				ent->client->ps.pm_flags |= PMF_FOLLOW;
 				ent->client->ps.eFlags = flags;
+				for ( i = 0; i < ARRAY_LEN( own ); i++ ) {
+					ent->client->ps.persistant[own[i]] = saved[i];
+				}
 				return;
 			}
 		}
