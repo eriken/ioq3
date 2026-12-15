@@ -39,8 +39,12 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #else
   // MSVC users must install the OpenAL SDK which doesn't use the AL/*.h scheme.
   // OSX framework also needs this
+  // Apple's headers use a "#pragma export" clang doesn't know
+  #pragma clang diagnostic push
+  #pragma clang diagnostic ignored "-Wunknown-pragmas"
   #include <al.h>
   #include <alc.h>
+  #pragma clang diagnostic pop
 #endif
 
 /* Hack to enable compiling both on OpenAL SDK and OpenAL-soft. */

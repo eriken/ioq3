@@ -18,3 +18,7 @@ add_compile_options("$<$<COMPILE_LANGUAGE:${C_LANGUAGES}>:-fno-strict-aliasing>"
 # This is necessary to hide all symbols unless explicitly exported
 # via the Q_EXPORT macro
 add_compile_options("$<$<COMPILE_LANGUAGE:${C_LANGUAGES}>:-fvisibility=hidden>")
+
+# Put uninitialised globals in __bss rather than __common: ld otherwise
+# aligns the big ones to 32 KiB and warns when it has to cut that down
+add_compile_options("$<$<COMPILE_LANGUAGE:${C_LANGUAGES}>:-fno-common>")
