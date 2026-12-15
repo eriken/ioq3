@@ -918,7 +918,12 @@ void BotAimSelect(bot_state_t *bs, bot_moveresult_t *moveresult)
 	BotMotionFutureUpdate(bs);
 
 	// Try aiming for these reasons, in priority order
-	if ( !BotAimActivator(bs, &bs->item_path)	&&
+	//
+	// NOTE: A movement that uses a weapon (a rocket jump) only works while the
+	// bot looks where it needs to, so that comes before shooting at enemies.
+	if ( !( (moveresult->flags & MOVERESULT_MOVEMENTWEAPON) &&
+			BotAimMovementView(bs, moveresult) )	&&
+		 !BotAimActivator(bs, &bs->item_path)	&&
 		 !BotAimActivator(bs, &bs->main_path)	&&
 		 !BotAimJump(bs)						&&
 		 !BotAimMap(bs)							&&

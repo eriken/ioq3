@@ -59,8 +59,15 @@ before; with none, bots stand still. Keep the two in step.
 bspc builds bot navigation (`.aas`) from a map. cmake/bspc.cmake builds it
 into the launcher. To build it by hand, use
 [TTimo/bspc](https://github.com/TTimo/bspc) with `bspc-macos.patch`, which
-adds Apple Silicon support and the `BSPC_ALLOW_LEAK` option (ra3map3 and
-ra3map7 have holes in their outer walls, which stock bspc refuses):
+adds Apple Silicon support and two options:
+
+- `BSPC_ALLOW_LEAK`: ra3map3 and ra3map7 have holes in their outer walls,
+  which stock bspc refuses.
+- `BSPC_WEAPONJUMP_ALL`: stock bspc only gives bots rocket jumps up to items
+  and jump pads, and the arenas have none. With it, any floor area at least
+  64 units across is a target, so bots can rocket jump onto ledges.
+
+The launcher and install-maps.py set both. To build bspc:
 
     git clone https://github.com/TTimo/bspc && cd bspc
     git apply /path/to/ioq3/misc/rocket-arena/bspc-macos.patch

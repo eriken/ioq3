@@ -20,6 +20,8 @@ struct MapPackError: LocalizedError {
 final class MapPack {
     static let fileName = "zz-rocket-arena-maps.pk3"
     static let arenaFile = "scripts/rocketarena.arena"
+    /// In the arena file of a pack whose bot navigation has rocket jumps
+    static let rocketJumpMark = "navigation: rocket jumps"
 
     enum Stage { case reading, navigation(done: Int, total: Int), writing }
 
@@ -157,8 +159,9 @@ final class MapPack {
         }
 
         // "arenas" and "arena<n>" name the arenas for Skirmish's "Start In";
-        // "teamsize<n>" says how many bots it adds
-        var text = ""
+        // "teamsize<n>" says how many bots it adds. The first line marks
+        // navigation built with rocket jumps (see RocketArena.isCurrent).
+        var text = bspc != nil ? "// \(Self.rocketJumpMark)\n\n" : ""
         for a in arenas.sorted(by: { $0.map < $1.map }) {
             text += "{\nmap \"\(a.map)\"\nlongname \"\(a.title)\"\ntype \"ra3\"\narenas \"\(a.names.count)\"\n"
             for (i, n) in a.names.enumerated() { text += "arena\(i + 1) \"\(n)\"\n" }
@@ -199,9 +202,11 @@ final class MapPack {
                     // -forcesidesvisible: without it bspc drops most of these
                     // maps. ra3map3 and ra3map7 have holes in their outer
                     // walls; BSPC_ALLOW_LEAK (from bspc-macos.patch) builds
-                    // them anyway.
+                    // them anyway. The arenas have no items, so
+                    // BSPC_WEAPONJUMP_ALL lets bots rocket jump to any floor.
                     var env = ProcessInfo.processInfo.environment
                     env["BSPC_ALLOW_LEAK"] = "1"
+                    env["BSPC_WEAPONJUMP_ALL"] = "1"
                     _ = try? run(bspc, ["-forcesidesvisible", "-bsp2aas", bsp.path, "-output", dir.path],
                                  in: dir, environment: env, check: false)
                     aas = try? Data(contentsOf: dir.appendingPathComponent("\(name).aas"))

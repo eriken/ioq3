@@ -251,8 +251,9 @@ qboolean BotShouldRocketJump(bot_state_t *bs)
 	if (!BotHasWeapon(bs, WP_ROCKET_LAUNCHER, 3))
 		return qfalse;
 
-	// Damage related checks don't matter if the bot has a battle suit
-	if (!bs->ps->powerups[PW_BATTLESUIT])
+	// Damage related checks don't matter if the bot has a battle suit, or in
+	// Rocket Arena, where your own rockets push you but don't hurt
+	if (!bs->ps->powerups[PW_BATTLESUIT] && !RA3_Active())
 	{
 		// Rocket jumping with the Quad is too painful
 		if (bs->ps->powerups[PW_QUAD])

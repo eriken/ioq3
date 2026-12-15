@@ -80,8 +80,9 @@ void BotMoveSetup(bot_state_t *bs)
 	if (EntityInLavaOrSlime(bs->ent))
 		bs->travel_flags |= TFL_LAVA|TFL_SLIME;
 
-	// Let bots rocket jump if they want to
-	if (bs->aim_enemy && BotShouldRocketJump(bs))
+	// Let bots rocket jump if they want to: in a fight, or in Rocket Arena,
+	// whenever they hunt their opponent (who may be up on a ledge)
+	if ((bs->aim_enemy || RA3_Active()) && BotShouldRocketJump(bs))
 		bs->travel_flags |= TFL_ROCKETJUMP;
 
 	// Some maps have special movement setup information
@@ -693,7 +694,8 @@ void BotMoveSelect(bot_state_t *bs, bot_moveresult_t *moveresult)
 	}
 
 	// When the goal is a player, don't just move as close as possible to them
-	if (BotMovePlayer(bs, moveresult))
+	// (but finish a rocket jump first)
+	if (!BotRocketJumping(bs) && BotMovePlayer(bs, moveresult))
 		return;
 
 	// Spend some of the time dodging and the rest of the time moving to the goal
@@ -1005,6 +1007,32 @@ int BotRouteCanStrafeJump(bot_state_t *bs, aas_predictroute_t *route, int time)
 }
 
 /*
+=================
+BotRocketJumping
+
+True from the moment a bot fires a rocket jump until it lands. The
+engine steers the flight towards the landing spot; dodging, strafe
+jumping and combat movement would throw it off.
+=================
+*/
+qboolean BotRocketJumping(bot_state_t *bs)
+{
+	if (!bs->rocket_jump_time)
+		return qfalse;
+
+	// Landed (the bot is still on the ground just after firing), or the
+	// jump went wrong and the bot is stuck somewhere
+	if ( (EntityOnGroundNow(bs->ent) && bs->command_time > bs->rocket_jump_time + 0.3) ||
+		 bs->command_time > bs->rocket_jump_time + 3.0 )
+	{
+		bs->rocket_jump_time = 0;
+		return qfalse;
+	}
+
+	return qtrue;
+}
+
+/*
 =====================
 BotMoveModifierUpdate
 =====================
@@ -1013,6 +1041,13 @@ void BotMoveModifierUpdate(bot_state_t *bs)
 {
 	int allowed;
 	aas_predictroute_t route;
+
+	// No dodging or strafe jumping mid rocket jump
+	if (BotRocketJumping(bs))
+	{
+		bs->move_modifiers = 0;
+		return;
+	}
 
 #ifdef DEBUG_AI
 	// Never modify movement when the bot has stopped moving
@@ -1205,6 +1240,19 @@ void BotMoveProcess(bot_state_t *bs)
 	// make the bot fall off (and usually it does).
 	if (EntityOnMoverNow(bs->ent))
 		bi.actionflags &= ~ACTION_JUMP;
+
+	// A rocket jump fires as it jumps; BotAttackFireWeapon() presses the button.
+	// The engine jumps as soon as the bot looks down, so until the rocket
+	// launcher is up and ready, wait on the spot instead of jumping without it.
+	if ( (bi.actionflags & ACTION_ATTACK) &&
+		 (bs->ps->weapon != WP_ROCKET_LAUNCHER || !BotWeaponReady(bs)) )
+	{
+		bi.actionflags &= ~(ACTION_JUMP|ACTION_ATTACK);
+		bi.speed = 0;
+	}
+	bs->move_attack = (bi.actionflags & ACTION_ATTACK) ? qtrue : qfalse;
+	if (bs->move_attack)
+		bs->rocket_jump_time = bs->command_time;
 
 	// Extract the requested movement direction
 	VectorCopy(bi.dir, move_dir);

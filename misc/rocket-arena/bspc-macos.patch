@@ -22,6 +22,32 @@ index c4443d3..0f38564 100644
  	} //end else
  	//create AAS from the BSP tree
  	//==========================================
+diff --git a/deps/botlib/be_aas_reach.c b/deps/botlib/be_aas_reach.c
+index 5dfa020..a8fbd1f 100644
+--- a/deps/botlib/be_aas_reach.c
++++ b/deps/botlib/be_aas_reach.c
+@@ -1,3 +1,4 @@
++#include <stdlib.h>
+ /*
+ ===========================================================================
+ Copyright (C) 1999-2005 Id Software, Inc.
+@@ -3982,6 +3983,16 @@ void AAS_SetWeaponJumpAreaFlags(void)
+ 			aasworld.areasettings[i].areaflags |= AREA_WEAPONJUMP;
+ 			weaponjumpareas++;
+ 		} //end if
++		//BSPC_WEAPONJUMP_ALL: maps without items (Rocket Arena) have nothing
++		//above to jump to, so any floor may be a rocket jump target, if it's
++		//big enough to land on (not a ledge edge or a trim)
++		else if (getenv("BSPC_WEAPONJUMP_ALL") && AAS_AreaGrounded(i) &&
++				aasworld.areas[i].maxs[0] - aasworld.areas[i].mins[0] >= 64 &&
++				aasworld.areas[i].maxs[1] - aasworld.areas[i].mins[1] >= 64)
++		{
++			aasworld.areasettings[i].areaflags |= AREA_WEAPONJUMP;
++			weaponjumpareas++;
++		} //end else if
+ 	} //end for
+ 	botimport.Print(PRT_MESSAGE, "%d weapon jump areas\n", weaponjumpareas);
+ } //end of the function AAS_SetWeaponJumpAreaFlags
 diff --git a/deps/qcommon/q_platform.h b/deps/qcommon/q_platform.h
 index ab9b790..aa64244 100644
 --- a/deps/qcommon/q_platform.h

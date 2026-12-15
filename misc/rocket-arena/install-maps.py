@@ -86,7 +86,9 @@ def map_info(bsp):
 def build_aas(bspc, bsps, jobs):
     """Run bspc on each (name, bsp bytes); returns {name: aas bytes}."""
     work = tempfile.mkdtemp(prefix='ra3-aas-')
-    env = dict(os.environ, BSPC_ALLOW_LEAK='1')
+    # The arenas have no items, so BSPC_WEAPONJUMP_ALL (from bspc-macos.patch)
+    # lets bots rocket jump to any floor
+    env = dict(os.environ, BSPC_ALLOW_LEAK='1', BSPC_WEAPONJUMP_ALL='1')
 
     def one(item):
         name, data = item
@@ -200,8 +202,9 @@ def main():
                   + ('' if args.bspc else ' (run with --bspc to build it)'))
 
         # "arenas" and "arena<n>" name the arenas for Skirmish's "Start In";
-        # "teamsize<n>" says how many bots it adds
-        arena_file = ''
+        # "teamsize<n>" says how many bots it adds. The first line marks
+        # navigation built with rocket jumps, which the launcher checks for.
+        arena_file = '// navigation: rocket jumps\n\n' if args.bspc else ''
         for m, t, names, sizes in sorted(arenas):
             arena_file += f'{{\nmap "{m}"\nlongname "{t}"\ntype "ra3"\narenas "{len(names)}"\n'
             arena_file += ''.join(f'arena{i} "{n}"\n' for i, n in enumerate(names, 1))

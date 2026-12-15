@@ -53,12 +53,17 @@ final class RocketArena: NSObject, ObservableObject, URLSessionDownloadDelegate 
             if packs.isEmpty {
                 state = .missing
             } else {
-                state = packs.contains { Self.arenaFile(in: $0).contains("teamsize") } ? .installed : .outdated
+                state = packs.contains { Self.isCurrent(arenaFile: Self.arenaFile(in: $0)) } ? .installed : .outdated
             }
             DispatchQueue.main.async {
                 if self.state != .working { self.state = state }
             }
         }
+    }
+
+    /// Recent enough: team sizes for Skirmish, rocket jumps for bots
+    private static func isCurrent(arenaFile: String) -> Bool {
+        arenaFile.contains("teamsize") && arenaFile.contains(MapPack.rocketJumpMark)
     }
 
     private static func arenaFile(in pack: URL) -> String {
@@ -85,7 +90,7 @@ final class RocketArena: NSObject, ObservableObject, URLSessionDownloadDelegate 
         case .checking: return "Looking for the Rocket Arena maps…"
         case .missing: return localMod == nil ? "Not installed. Install downloads Rocket Arena 3 and builds its maps."
                                               : "Not installed. Install builds the maps from your Rocket Arena 3."
-        case .outdated: return "The maps are from an older version. Rebuild them for team play in Skirmish."
+        case .outdated: return "The maps are from an older version. Rebuild them so bots can rocket jump."
         case .installed: return "Installed. Pick Rocket Arena under Game Type in Skirmish."
         case .working: return status
         }

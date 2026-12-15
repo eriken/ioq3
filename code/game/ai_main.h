@@ -1211,6 +1211,8 @@ struct bot_state_s
 	int travel_flags;				// Travel flags the bot will use this frame
 	int move_modifiers;				// Bitmask of possible movement modifiers the bot could apply this
 									// frame or did apply last frame-- see MM_XXX's
+	qboolean move_attack;			// Movement needs the weapon fired this frame (a rocket jump)
+	float rocket_jump_time;			// When the bot fired its current rocket jump (0 once landed)
 	float last_move_time;			// Time at which the bot last queried the engine for a movement
 									// direction to move towards the bot's goal
 	int avoid_method;				// Description of the bot's obstruction avoidance plans-- see AVOID_XXX's in ai_move.c

@@ -1146,6 +1146,14 @@ void BotAttackFireWeapon(bot_state_t *bs)
 	// a later processing needs to be able to change that choice.
 	bs->cmd.buttons &= ~BUTTON_ATTACK;
 
+	// Movement that uses the weapon (a rocket jump) fires now, whatever the
+	// bot was planning to shoot at
+	if (bs->move_attack)
+	{
+		BotCommandAction(bs, ACTION_ATTACK);
+		return;
+	}
+
 #ifdef DEBUG_AI
 	// Don't shoot if bot shooting has been turned off
 	if (bs->debug_flags & BOT_DEBUG_MAKE_SHOOT_STOP)
