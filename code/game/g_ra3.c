@@ -1097,8 +1097,18 @@ static void EndRound( int a ) {
 	G_LogPrintf( "RA3: arena %i round over, winner side %i\n", a, ar->winner );
 	if ( ar->winner >= 0 && ar->teams ) {
 		const char *score;
+		int lead = ar->score[0] - ar->score[1];
 
 		ar->score[ar->winner]++;
+		// the announcer, as when a team scores in team games: "ra3win
+		// <side> <lead>", lead -1 unchanged, 0 red, 1 blue, 2 tied
+		if ( ( ar->score[0] - ar->score[1] > 0 ) == ( lead > 0 )
+			&& ( ar->score[0] - ar->score[1] < 0 ) == ( lead < 0 ) ) {
+			lead = -1;
+		} else {
+			lead = ar->score[0] > ar->score[1] ? 0 : ar->score[0] < ar->score[1] ? 1 : 2;
+		}
+		ArenaPrint( a, va( "ra3win %i %i", ar->winner, lead ) );
 		score = va( "%s %i - %i %s", teamNames[0], ar->score[0], ar->score[1], teamNames[1] );
 		ArenaPrint( a, va( "cp \"%s team wins the round\n\n%s\n\"", teamNames[ar->winner], score ) );
 		ArenaPrint( a, va( "print \"%s team wins the round: %s\n\"", teamNames[ar->winner], score ) );

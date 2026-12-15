@@ -1040,6 +1040,21 @@ static void CG_ServerCommand( void ) {
 	}
 
 	// Rocket Arena: our place in the arena's queue
+	// Rocket Arena team round won: "Red scores", then any lead change
+	if ( !strcmp( cmd, "ra3win" ) ) {
+		int lead = atoi( CG_Argv(2) );
+
+		CG_AddBufferedSound( atoi( CG_Argv(1) ) ? cgs.media.blueScoredSound : cgs.media.redScoredSound );
+		if ( lead == 0 ) {
+			CG_AddBufferedSound( cgs.media.redLeadsSound );
+		} else if ( lead == 1 ) {
+			CG_AddBufferedSound( cgs.media.blueLeadsSound );
+		} else if ( lead == 2 ) {
+			CG_AddBufferedSound( cgs.media.teamsTiedSound );
+		}
+		return;
+	}
+
 	if ( !strcmp( cmd, "ra3q" ) ) {
 		cg.ra3Queue = atoi( CG_Argv(1) );
 		// the Esc menu offers Sit Out or Join Fight
