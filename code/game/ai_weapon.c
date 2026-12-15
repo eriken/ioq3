@@ -729,6 +729,10 @@ whether the player's weapon should fire.
 */
 qboolean BotWeaponReady(bot_state_t *bs)
 {
+	// Rocket Arena's countdown: weapons don't fire until "FIGHT!"
+	if (bs->ps->pm_flags & PMF_HOLD_FIRE)
+		return qfalse;
+
 	// Can't attack if the weapon won't finish doing something by next frame
 	if (bs->ps->weaponTime - SERVER_FRAME_DURATION > 0)
 		return qfalse;

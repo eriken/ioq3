@@ -491,8 +491,9 @@ int RA3_BotOpponent( int clientNum ) {
 ================
 RA3_BotHold
 
-A fighter whose round isn't live: the countdown, or the pause after it
-ends. Bots hold their position and don't treat the other side as enemies.
+A fighter in the pause after a round ends. Bots hold their position and
+don't treat the other side as enemies. During the countdown they already
+hunt their opponent: weapons can't fire yet (PMF_HOLD_FIRE).
 ================
 */
 qboolean RA3_BotHold( int clientNum ) {
@@ -505,7 +506,7 @@ qboolean RA3_BotHold( int clientNum ) {
 	if ( FighterSide( a, clientNum ) < 0 ) {
 		return qfalse;
 	}
-	return arenas[a].state == AS_COUNTDOWN || arenas[a].state == AS_ROUNDOVER;
+	return arenas[a].state == AS_ROUNDOVER;
 }
 
 /*

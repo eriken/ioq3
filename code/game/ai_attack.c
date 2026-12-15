@@ -1154,6 +1154,10 @@ void BotAttackFireWeapon(bot_state_t *bs)
 		return;
 	}
 
+	// Rocket Arena's countdown: weapons don't fire until "FIGHT!"
+	if (bs->ps->pm_flags & PMF_HOLD_FIRE)
+		return;
+
 #ifdef DEBUG_AI
 	// Don't shoot if bot shooting has been turned off
 	if (bs->debug_flags & BOT_DEBUG_MAKE_SHOOT_STOP)

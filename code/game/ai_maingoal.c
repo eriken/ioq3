@@ -475,9 +475,8 @@ int BotGoalAttackChoice(bot_state_t *bs, bot_goal_t *goal)
 ==================
 BotGoalArenaWait
 
-Rocket Arena: during the countdown (and the pause after a round), hold
-position like a player waiting for "FIGHT!", facing the opponent when
-in view.
+Rocket Arena: in the pause after a round, hold position, facing the
+opponent when in view.
 ==================
 */
 int BotGoalArenaWait(bot_state_t *bs, bot_goal_t *goal)

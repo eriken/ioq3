@@ -1113,8 +1113,7 @@ void BotMoveModifierUpdate(bot_state_t *bs)
 		}
 	}
 
-	// Rocket Arena: stand still while waiting for the round to start
-	// (no missiles can fly yet)
+	// Rocket Arena: stand still in the pause after a round
 	else if (RA3_BotHold(bs->client))
 	{
 	}
