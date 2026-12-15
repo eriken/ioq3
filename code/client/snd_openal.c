@@ -813,6 +813,8 @@ static void S_AL_SrcSetup(srcHandle_t src, sfxHandle_t sfx, alSrcPriority_t prio
 	{
         	// Mark the SFX as used, and grab the raw AL buffer
         	S_AL_BufferUse(sfx);
+        	// The source may still be playing its previous sound
+        	qalSourceStop(curSource->alSource);
         	qalSourcei(curSource->alSource, AL_BUFFER, S_AL_BufferGet(sfx));
 	}
 
@@ -990,12 +992,10 @@ static void S_AL_SrcKill(srcHandle_t src)
 		S_AL_NewLoopMaster(curSource, qtrue);
 	}
 
-	// Stop it if it's playing
-	if(curSource->isPlaying)
-	{
-		qalSourceStop(curSource->alSource);
-		curSource->isPlaying = qfalse;
-	}
+	// Stop it. isPlaying isn't set for streams, and OpenAL refuses to
+	// detach the buffer from a source that is still playing.
+	qalSourceStop(curSource->alSource);
+	curSource->isPlaying = qfalse;
 
 	// Detach any buffers
 	qalSourcei(curSource->alSource, AL_BUFFER, 0);
@@ -1538,7 +1538,7 @@ void S_AL_SrcUpdate( void )
 										   "%s\n", i, S_AL_ErrorMsg(error));
 								}
 							}
-							else
+							else if(offset >= 0 && offset < curSfx->info.samples)
 								qalSourcei(curSource->alSource, AL_SAMPLE_OFFSET, offset);
 						}
 						else if(curSfx->loopCnt && curSfx->masterLoopSrc >= 0)
@@ -1737,7 +1737,8 @@ static void S_AL_FreeStreamChannel( int stream )
 	if ((stream < 0) || (stream >= MAX_RAW_STREAMS))
 		return;
 
-	// Detach any buffers
+	// Stop and detach any buffers
+	qalSourceStop(streamSources[stream]);
 	qalSourcei(streamSources[stream], AL_BUFFER, 0);
 
 	// Delete the buffers
