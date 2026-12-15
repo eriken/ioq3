@@ -2700,7 +2700,7 @@ bot_moveresult_t BotTravel_Grapple(bot_movestate_t *ms, aas_reachability_t *reac
 //===========================================================================
 bot_moveresult_t BotTravel_RocketJump(bot_movestate_t *ms, aas_reachability_t *reach)
 {
-	vec3_t hordir;
+	vec3_t hordir, jumpdir;
 	float dist, speed;
 	bot_moveresult_t_cleared( result );
 
@@ -2711,14 +2711,20 @@ bot_moveresult_t BotTravel_RocketJump(bot_movestate_t *ms, aas_reachability_t *r
 	hordir[2] = 0;
 	//
 	dist = VectorNormalize(hordir);
-	//look in the movement direction
-	Vector2Angles(hordir, result.ideal_viewangles);
-	//look straight down
+	//face the way the jump goes and look straight down; facing the
+	//jump start swings around wildly close to it (and turns right
+	//round on overshooting it), so a bot that turns at a human rate
+	//spun on the spot and never jumped
+	jumpdir[0] = reach->end[0] - reach->start[0];
+	jumpdir[1] = reach->end[1] - reach->start[1];
+	jumpdir[2] = 0;
+	VectorNormalize(jumpdir);
+	Vector2Angles(jumpdir, result.ideal_viewangles);
 	result.ideal_viewangles[PITCH] = 90;
-	//
+	//the rocket goes to the feet whichever way the bot faces, so
+	//only looking down matters
 	if (dist < 5 &&
-			fabs(AngleDiff(result.ideal_viewangles[0], ms->viewangles[0])) < 5 &&
-			fabs(AngleDiff(result.ideal_viewangles[1], ms->viewangles[1])) < 5)
+			fabs(AngleDiff(result.ideal_viewangles[PITCH], ms->viewangles[PITCH])) < 10)
 	{
 		//botimport.Print(PRT_MESSAGE, "between jump start and run start point\n");
 		hordir[0] = reach->end[0] - ms->origin[0];
@@ -2738,10 +2744,6 @@ bot_moveresult_t BotTravel_RocketJump(bot_movestate_t *ms, aas_reachability_t *r
 		speed = 400 - (400 - 5 * dist);
 		EA_Move(ms->client, hordir, speed);
 	} //end else
-	//look in the movement direction
-	Vector2Angles(hordir, result.ideal_viewangles);
-	//look straight down
-	result.ideal_viewangles[PITCH] = 90;
 	//set the view angles directly
 	EA_View(ms->client, result.ideal_viewangles);
 	//view is important for the movement
