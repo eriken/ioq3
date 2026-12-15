@@ -1040,6 +1040,21 @@ static void CG_ServerCommand( void ) {
 	}
 
 	// Rocket Arena: our place in the arena's queue
+	// Rocket Arena round countdown: "three", "two", "one", "fight"
+	if ( !strcmp( cmd, "ra3count" ) ) {
+		int i = atoi( CG_Argv(1) );
+		sfxHandle_t sfx[4];
+
+		sfx[0] = cgs.media.countFightSound;
+		sfx[1] = cgs.media.count1Sound;
+		sfx[2] = cgs.media.count2Sound;
+		sfx[3] = cgs.media.count3Sound;
+		if ( i >= 0 && i <= 3 ) {
+			trap_S_StartLocalSound( sfx[i], CHAN_ANNOUNCER );
+		}
+		return;
+	}
+
 	// Rocket Arena team round won: "Red scores", then any lead change
 	if ( !strcmp( cmd, "ra3win" ) ) {
 		int lead = atoi( CG_Argv(2) );

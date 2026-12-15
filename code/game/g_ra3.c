@@ -1290,6 +1290,7 @@ static void RunArena( int a ) {
 		if ( level.time >= ar->stateTime ) {
 			ar->state = AS_FIGHT;
 			ArenaPrint( a, "cp \"FIGHT!\n\"" );
+			ArenaPrint( a, "ra3count 0" );
 			break;
 		}
 		secs = ( ar->stateTime - level.time + 999 ) / 1000;
@@ -1303,6 +1304,10 @@ static void RunArena( int a ) {
 				trap_SendServerCommand( n, ar->teams && TeamSide( n ) >= 0
 					? va( "cp \"%i\n\nYou're on the %s team\n\"", secs, teamNames[TeamSide( n )] )
 					: va( "cp \"%i\n\"", secs ) );
+				// the announcer counts the last three
+				if ( secs <= 3 ) {
+					trap_SendServerCommand( n, va( "ra3count %i", secs ) );
+				}
 			}
 		}
 		break;
