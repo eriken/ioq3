@@ -889,6 +889,31 @@ float BotDamageRate(bot_state_t *bs, unsigned int weapon_list, combat_zone_t *zo
 
 /*
 ===============
+ArenaWeaponBias
+
+Rocket Arena: hitscan weapons in a bot's hands are too efficient. Left to
+pure damage rates, bots stand still and trade lightning or rails until the
+first one to hit wins. Scale each weapon's rating so rockets are the main
+weapon and the others are for when they are clearly better, like rails at
+long range.
+===============
+*/
+static float ArenaWeaponBias(int weapon)
+{
+	switch (weapon)
+	{
+		case WP_ROCKET_LAUNCHER:	return 1.25;
+		case WP_LIGHTNING:			return 0.5;
+		case WP_RAILGUN:			return 0.5;
+		case WP_MACHINEGUN:			return 0.5;
+		case WP_PLASMAGUN:			return 0.8;
+		case WP_SHOTGUN:			return 0.8;
+		default:					return 1.0;
+	}
+}
+
+/*
+===============
 BotTargetWeapon
 
 Determine the best weapon for shooting a target
@@ -1080,6 +1105,8 @@ int BotTargetWeapon(bot_state_t *bs)
 		if (total_damage > health)
 			total_damage = health;
 		damage_rate = total_damage / time;
+		if (RA3_Active())
+			damage_rate *= ArenaWeaponBias(weapon);
 
 		// Slightly favor the current weapon to avoid rampant weapon switches
 		//
