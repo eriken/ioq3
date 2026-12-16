@@ -502,6 +502,11 @@ void CG_TransitionPlayerState( playerState_t *ps, playerState_t *ops ) {
 		cg.thisFrameTeleport = qtrue;
 		// make sure we don't get any unwanted transition effects
 		*ops = *ps;
+		// the player we now follow is drawn from cg.predictedPlayerEntity
+		// (seen in mirrors and shadows), whose animations still point into
+		// the last one's model: "no such frame ... for upper.md3"
+		BG_PlayerStateToEntityState( ps, &cg.predictedPlayerEntity.currentState, qfalse );
+		CG_ResetPlayerEntity( &cg.predictedPlayerEntity );
 	}
 
 	// damage events (player is getting wounded)
