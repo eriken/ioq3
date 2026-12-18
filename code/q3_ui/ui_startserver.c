@@ -818,6 +818,64 @@ static qboolean BotAlreadySelected( const char *checkName ) {
 
 /*
 =================
+ServerOptions_RandomBot
+
+Puts a random bot in a slot, one not listed yet if there is any.
+=================
+*/
+static qboolean ServerOptions_RandomBot( int n ) {
+	static qboolean	seeded;
+	const char		*name;
+	int				numBots, tries;
+
+	numBots = UI_GetNumBots();
+	if( numBots <= 0 ) {
+		return qfalse;
+	}
+	if( !seeded ) {
+		srand( trap_Milliseconds() );
+		seeded = qtrue;
+	}
+
+	// BotAlreadySelected skips slots that aren't bots, and in team games
+	// looks at the team of newBotIndex
+	s_serveroptions.playerType[n].curvalue = 0;
+	s_serveroptions.newBotIndex = n;
+	tries = 0;
+	do {
+		name = Info_ValueForKey( UI_GetBotInfoByNumber( rand() % numBots ), "name" );
+	} while( BotAlreadySelected( name ) && ++tries < 64 );
+	Q_strncpyz( s_serveroptions.playerNameBuffers[n], name, sizeof( s_serveroptions.playerNameBuffers[n] ) );
+	s_serveroptions.playerType[n].curvalue = 1;
+	return qtrue;
+}
+
+
+/*
+=================
+ServerOptions_BotSlot
+
+A slot was switched to "Bot": give it a random one, which a click on the
+name can change. A bot it had before stays, unless another slot has it now.
+=================
+*/
+static void ServerOptions_BotSlot( int n ) {
+	const char	*name = s_serveroptions.playerNameBuffers[n];
+	qboolean	taken;
+
+	s_serveroptions.playerType[n].curvalue = 0;
+	s_serveroptions.newBotIndex = n;
+	taken = BotAlreadySelected( name );
+	s_serveroptions.playerType[n].curvalue = 1;
+
+	if( taken || !name[0] || !UI_GetBotInfoByName( name ) ) {
+		ServerOptions_RandomBot( n );
+	}
+}
+
+
+/*
+=================
 ServerOptions_ArenaTeamSize
 
 Rocket Arena: players per side in the arena picked under "Start In", as
@@ -845,19 +903,11 @@ changes.
 =================
 */
 static void ServerOptions_RocketArenaBots( void ) {
-	static qboolean	seeded;
-	const char		*name;
-	int				teamSize, n, tries, numBots;
+	int				teamSize, n;
 	qboolean		teams, bot;
-
-	if( !seeded ) {
-		srand( trap_Milliseconds() );
-		seeded = qtrue;
-	}
 
 	teamSize = ServerOptions_ArenaTeamSize();
 	teams = ( teamSize >= 2 );
-	numBots = UI_GetNumBots();
 
 	for( n = 1; n < PLAYER_SLOTS; n++ ) {
 		if( teams ) {
@@ -878,15 +928,7 @@ static void ServerOptions_RocketArenaBots( void ) {
 			continue;
 		}
 		s_serveroptions.playerType[n].curvalue = 0;
-		if( numBots <= 0 ) {
-			continue;
-		}
-		tries = 0;
-		do {
-			name = Info_ValueForKey( UI_GetBotInfoByNumber( rand() % numBots ), "name" );
-		} while( BotAlreadySelected( name ) && ++tries < 64 );
-		Q_strncpyz( s_serveroptions.playerNameBuffers[n], name, sizeof( s_serveroptions.playerNameBuffers[n] ) );
-		s_serveroptions.playerType[n].curvalue = 1;
+		ServerOptions_RandomBot( n );
 	}
 	if( teams ) {
 		s_serveroptions.playerTeam[0].curvalue = 0;
@@ -1190,6 +1232,8 @@ static void ServerOptions_SetArenaPic( void ) {
 }
 
 static void ServerOptions_Event( void* ptr, int event ) {
+	int		n;
+
 	switch( ((menucommon_s*)ptr)->id ) {
 	
 	//if( event != QM_ACTIVATED && event != QM_LOSTFOCUS) {
@@ -1198,6 +1242,11 @@ static void ServerOptions_Event( void* ptr, int event ) {
 	case ID_PLAYER_TYPE:
 		if( event != QM_ACTIVATED ) {
 			break;
+		}
+		for( n = 0; n < PLAYER_SLOTS; n++ ) {
+			if( ptr == &s_serveroptions.playerType[n] && s_serveroptions.playerType[n].curvalue == 1 ) {
+				ServerOptions_BotSlot( n );
+			}
 		}
 		ServerOptions_SetPlayerItems();
 		break;
@@ -1462,26 +1511,11 @@ static void ServerOptions_InitBotNames( void ) {
 
 	// Team Arena's maps list no bots: as many opponents as it made them for
 	if( count == 1 ) {
-		int		want, numBots, tries;
+		int		want;
 
 		want = ServerOptions_TeamArenaPlayers( s_serveroptions.mapnamebuffer );
-		numBots = UI_GetNumBots();
-		if( want > 0 && numBots > 0 ) {
-			static qboolean	seeded;
-
-			if( !seeded ) {
-				srand( trap_Milliseconds() );
-				seeded = qtrue;
-			}
-			while( count <= want && count < PLAYER_SLOTS ) {
-				tries = 0;
-				do {
-					bot = Info_ValueForKey( UI_GetBotInfoByNumber( rand() % numBots ), "name" );
-				} while( BotAlreadySelected( bot ) && ++tries < 64 );
-				Q_strncpyz( s_serveroptions.playerNameBuffers[count], bot, sizeof( s_serveroptions.playerNameBuffers[count] ) );
-				s_serveroptions.playerType[count].curvalue = 1;
-				count++;
-			}
+		while( count <= want && count < PLAYER_SLOTS && ServerOptions_RandomBot( count ) ) {
+			count++;
 		}
 	}
 
