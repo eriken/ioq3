@@ -14,17 +14,19 @@ shows your place in line. To watch without taking turns, choose Sit Out in
 the Esc menu (or `\sitout`); Join Fight puts you back at the end of the
 line. Sitting out mid-fight loses the round for your side.
 
-Sides grow with the arena, judged by its spawn points: 1v1 up to 7, 2v2 up
-to 15, 3v3 up to 29, 4v4 above that. With fewer players, sides shrink to
-fit. Skirmish adds random bots for the arena picked under "Start In":
-enough for two full sides, or three in a 1v1 arena so opponents rotate.
+Each arena is made for a size, judged by its spawn points: 1v1 up to 7, 2v2
+up to 15, 3v3 up to 29, 4v4 above that. In arenas made for 2v2 or more, add
+more bots for bigger rounds: up to 8 a side, if there are spawn points for
+everyone. With fewer players, sides shrink to fit. Skirmish adds random
+bots for the arena picked under "Start In": enough for two sides of that
+size, or three in a 1v1 arena so opponents rotate.
 
 Arenas made for 2v2 or more have fixed red and blue teams that can't hurt
 each other. Skirmish lists them like a team game: you and your teammates on
 red, the opponents on blue, and each row's team can be changed. Every round
 is red against blue, and the score boxes count each team's round wins.
-Players beyond a full side wait in their own team's line and come in when
-their team loses. In a match, `\team red` or `\team blue` switches team.
+Players the arena has no room for, or the other team can't match, wait in
+their own team's line and come in when their team loses. In a match, `\team red` or `\team blue` switches team.
 Anyone entering without a team joins the smaller one, and if everyone
 waiting is on one team, the last to arrive moves over.
 Older map packs lack the team sizes Skirmish reads; the launcher offers to

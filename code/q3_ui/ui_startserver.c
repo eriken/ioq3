@@ -1299,7 +1299,7 @@ static void ServerOptions_LevelshotDraw( void *self ) {
 	y += SMALLCHAR_HEIGHT;
 	if( s_serveroptions.rocketarena ) {
 		int teamSize = ServerOptions_ArenaTeamSize();
-		UI_DrawString( x, y, va( "Rocket Arena %iv%i", teamSize, teamSize ),
+		UI_DrawString( x, y, va( "Made for %iv%i", teamSize, teamSize ),
 			UI_CENTER|UI_SMALLFONT, color_orange );
 	} else {
 		UI_DrawString( x, y, GametypeName( s_serveroptions.gametype ),

@@ -8,13 +8,16 @@ arena runs on its own: players queue in it as spectators, two sides from
 the front of the queue fight with a full loadout, the winning side stays and
 the losers go to the back of the queue.
 
-Sides are one player each in small arenas and up to four in big ones (see
-TeamSizeForSpawns); with fewer players than that, sides shrink to fit.
+Each arena is made for one to four players a side, by its size (see
+TeamSizeForSpawns). Skirmish adds bots for that many, and arenas made for
+one a side stay one-on-one.
 
 Arenas made for two or more a side have fixed teams: every player there is
 red or blue (Skirmish's choice, "\team red|blue", or the smaller team), the
 rounds are always red against blue, and each team's round wins are kept.
-Players beyond a full side wait in their own team's queue.
+Everyone on a team fights: sides grow past the arena's own size as players
+join (see MaxPerSide). Only players the other team can't match, or the
+arena has no room for, wait in their team's queue.
 
 In the base game, "\arena" lists arenas and "\arena <n>" joins one. It
 also answers RA3's own menu commands (see docs/ra3-protocol.md in
@@ -27,7 +30,7 @@ ioq3-rocket-arena): "arenas" sends the arena list, "moveto <row>" joins.
 #define RA3_MAX_ARENAS		16
 #define RA3_COUNTDOWN_MS	3000
 #define RA3_ROUNDOVER_MS	2500
-#define RA3_MAX_TEAM		4
+#define RA3_MAX_TEAM		8
 
 // arenaQueueShown values besides a place in the queue (0 = next)
 #define RA3_QUEUE_UNSENT	-3
@@ -53,7 +56,7 @@ typedef struct {
 	arenaState_t	state;
 	int				stateTime;		// when the countdown or pause ends
 	int				lastCount;		// last countdown second announced
-	int				teamSize;		// players per side when enough are here
+	int				teamSize;		// players per side the arena is made for
 	int				perSide;		// players per side this round
 	int				fighters[2][RA3_MAX_TEAM];	// client numbers, -1 for none
 	int				winner;			// side that won the last round, -1 for a draw
@@ -119,6 +122,23 @@ static int TeamSizeForSpawns( int spawns ) {
 		return 2;
 	}
 	return 1;
+}
+
+/*
+================
+MaxPerSide
+
+The most players a side can have. Team arenas take as many as join, as long
+as every fighter has a spawn point to itself.
+================
+*/
+static int MaxPerSide( int a ) {
+	int max = arenas[a].teamSize;
+
+	if ( arenas[a].teams && arenas[a].numSpawns / 2 > max ) {
+		max = arenas[a].numSpawns / 2;
+	}
+	return max < RA3_MAX_TEAM ? max : RA3_MAX_TEAM;
 }
 
 static void ClearFighters( int a ) {
@@ -750,6 +770,30 @@ static void SetArenaTeam( gentity_t *ent, const char *name ) {
 
 /*
 ================
+JoinQueueTime
+
+A client entering an arena goes to the back of its queue, but a human goes
+ahead of the bots: Skirmish adds those while the human is still loading, so
+with more players than places the human would sit out the first round.
+================
+*/
+static int JoinQueueTime( gentity_t *ent, int a ) {
+	int i, best = level.time;
+
+	if ( ent->r.svFlags & SVF_BOT ) {
+		return best;
+	}
+	for ( i = 0; i < level.maxclients; i++ ) {
+		if ( ClientInArena( i, a ) && ( g_entities[i].r.svFlags & SVF_BOT )
+			&& level.clients[i].pers.arenaQueueTime <= best ) {
+			best = level.clients[i].pers.arenaQueueTime - 1;
+		}
+	}
+	return best;
+}
+
+/*
+================
 RA3_ClientBegin
 
 Everyone starts in an arena: bots go where a human is, humans to the arena
@@ -770,7 +814,7 @@ void RA3_ClientBegin( gentity_t *ent ) {
 	}
 	arenas[ent->client->pers.arena].lastJoin = level.time;
 	PickArenaTeam( ent, ent->client->pers.arena, qtrue );
-	ent->client->pers.arenaQueueTime = level.time;
+	ent->client->pers.arenaQueueTime = JoinQueueTime( ent, ent->client->pers.arena );
 	ent->client->pers.arenaSitOut = qfalse;
 	ent->client->pers.arenaQueueShown = RA3_QUEUE_UNSENT;
 	ent->client->sess.sessionTeam = TEAM_SPECTATOR;
@@ -837,7 +881,7 @@ static void MoveToArena( gentity_t *ent, int a ) {
 	cl->pers.arena = a;
 	arenas[a].lastJoin = level.time;
 	PickArenaTeam( ent, a, qfalse );
-	cl->pers.arenaQueueTime = level.time;
+	cl->pers.arenaQueueTime = JoinQueueTime( ent, a );
 	cl->pers.arenaSitOut = qfalse;
 	PutSpectator( ent );
 
@@ -987,11 +1031,8 @@ static void StartRound( int a ) {
 	} else {
 		per = QueueCount( a ) / 2;
 	}
-	if ( per > ar->teamSize ) {
-		per = ar->teamSize;
-	}
-	if ( per > RA3_MAX_TEAM ) {
-		per = RA3_MAX_TEAM;
+	if ( per > MaxPerSide( a ) ) {
+		per = MaxPerSide( a );
 	}
 	if ( per < 1 ) {
 		return;
@@ -1264,10 +1305,17 @@ static void RunArena( int a ) {
 			// alone, or waiting for the others: the first in line roams
 			n = NextInQueue( a, NULL, -1 );
 			if ( ar->state == AS_IDLE || ar->fighters[0][0] != n ) {
+				int old = ar->state == AS_PRACTICE ? ar->fighters[0][0] : -1;
+
 				ar->state = AS_PRACTICE;
 				ClearFighters( a );
 				ar->perSide = 1;
 				ar->fighters[0][0] = n;
+				// a human went ahead of the bot that was roaming
+				if ( old >= 0 && ClientInArena( old, a )
+					&& level.clients[old].sess.sessionTeam != TEAM_SPECTATOR ) {
+					PutSpectator( &g_entities[old] );
+				}
 				PutFighter( &g_entities[n] );
 				trap_SendServerCommand( n, "cp \"Waiting for an opponent\n\"" );
 			} else if ( g_entities[n].health <= 0
